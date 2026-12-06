@@ -1,6 +1,6 @@
 {
   "projects": {
-    "default": "prompt-lab-app"
+    "default": "prompt-library-60332"
   },
   "targets": {
     "prompt-library-60332": {
