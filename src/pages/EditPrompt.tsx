@@ -30,6 +30,9 @@ import {
 import { ImageUpload } from '@/components/ImageUpload';
 import { isFeatureEnabled } from '@/lib/posthog';
 import { ThemeTagsField } from '@/components/ThemeTagsField';
+import { VisualPreviewUpload } from '@/components/VisualPreviewUpload';
+import { PromptVisualPreview } from '@/types';
+import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
 
 export function EditPrompt() {
   const { id } = useParams();
@@ -48,6 +51,7 @@ export function EditPrompt() {
   const [newTag, setNewTag] = useState("");
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [images, setImages] = useState<{ url: string; name: string }[]>([]);
+  const [visualPreviews, setVisualPreviews] = useState<PromptVisualPreview[]>([]);
   const [isAnonymous, setIsAnonymous] = useState(false);
 
   const queryOptions: UseQueryOptions<Prompt, Error> = {
@@ -106,6 +110,7 @@ export function EditPrompt() {
       setProjectId(prompt.projectId || "");
       setIsPublic(prompt.isPublic !== false);
       setImages(prompt.images || []);
+      setVisualPreviews(Array.isArray(prompt.visualPreviews) ? prompt.visualPreviews : []);
       setIsAnonymous(prompt.authorName === 'Anonymous');
     }
   }, [prompt, user, navigate, id]);
@@ -147,6 +152,7 @@ export function EditPrompt() {
         projectId: projectId || null,
         isPublic,
         images,
+        visualPreviews,
         authorName: isAnonymous ? 'Anonymous' : (user.displayName || 'Anonymous'),
         updatedAt: new Date(),
       });
@@ -173,6 +179,7 @@ export function EditPrompt() {
     }
 
     try {
+      await deletePromptPreviewFiles(prompt.visualPreviews || []);
       await deleteDoc(doc(db, "prompts", id));
       // Invalidate queries
       queryClient.invalidateQueries({ queryKey: ["prompt", id] });
@@ -307,6 +314,8 @@ export function EditPrompt() {
             />
           </div>
         )}
+
+        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={prompt.id} />
 
         <div className="flex items-center space-x-2">
           <input

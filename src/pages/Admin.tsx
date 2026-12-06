@@ -28,7 +28,8 @@ import {
   ContentCopy,
 } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { collection, query, where, getDocs, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
 import { db } from '../lib/firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { Prompt } from '../types';
@@ -92,7 +93,7 @@ export default function Admin() {
     queryFn: async () => {
       const q = query(collection(db, 'prompts'), where('isFlagged', '==', true));
       const querySnapshot = await getDocs(q);
-      return querySnapshot.docs.map(doc => ({
+      return querySnapshot.docs.filter((doc) => doc.data().isDraft !== true).map(doc => ({
         id: doc.id,
         ...doc.data()
       })) as Prompt[];
@@ -104,7 +105,7 @@ export default function Admin() {
     queryFn: async () => {
       const q = query(collection(db, 'prompts'));
       const querySnapshot = await getDocs(q);
-      return querySnapshot.docs.map(doc => ({
+      return querySnapshot.docs.filter((doc) => doc.data().isDraft !== true).map(doc => ({
         id: doc.id,
         ...doc.data()
       })) as Prompt[];
@@ -127,6 +128,8 @@ export default function Admin() {
 
   const deletePromptMutation = useMutation({
     mutationFn: async (promptId: string) => {
+      const snap = await getDoc(doc(db, 'prompts', promptId));
+      if (snap.exists()) await deletePromptPreviewFiles(Array.isArray(snap.data().visualPreviews) ? snap.data().visualPreviews : []);
       await deleteDoc(doc(db, 'prompts', promptId));
     },
     onSuccess: () => {
@@ -353,4 +356,4 @@ export default function Admin() {
       </Dialog>
     </Container>
   );
-} 
+}

@@ -27,7 +27,7 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
       if (!db) return { prompts: [] as Prompt[], projects: [] as { id: string; name: string }[] };
       const queries = [getDocs(query(collection(db, 'prompts'), where('isPublic', '==', true), orderBy('createdAt', 'desc'))), ...(user ? [getDocs(query(collection(db, 'prompts'), where('authorId', '==', user.uid)))] : []), ...(user ? [getDocs(collection(db, 'users', user.uid, 'projects'))] : [])];
       const [publicSnap, ownSnap, projectSnap] = await Promise.all(queries);
-      const prompts = [...publicSnap.docs, ...(ownSnap?.docs ?? [])].filter((doc, index, list) => list.findIndex((other) => other.id === doc.id) === index).map((doc) => ({ id: doc.id, ...doc.data() } as Prompt));
+      const prompts = [...publicSnap.docs, ...(ownSnap?.docs ?? [])].filter((doc, index, list) => doc.data().isDraft !== true && list.findIndex((other) => other.id === doc.id) === index).map((doc) => ({ id: doc.id, ...doc.data() } as Prompt));
       return { prompts, projects: (projectSnap?.docs ?? []).map((doc) => ({ id: doc.id, name: String(doc.data().name ?? 'Project') })) };
     }, enabled: isOpen
   });

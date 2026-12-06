@@ -6,7 +6,7 @@ import { SearchModal } from "@/components/SearchModal";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export default function Navigation() {
-  const { user, logout, signInWithGoogle } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -18,7 +18,7 @@ export default function Navigation() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const nav = [{ href: "/", label: "Community", icon: Compass }, { href: "/library", label: "My Library", icon: Library }];
-  const userMenu = user ? <details className="relative"><summary className="flex cursor-pointer list-none items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Avatar className="h-8 w-8 border border-border"><AvatarImage src={user.photoURL || undefined} alt={user.displayName || ""}/><AvatarFallback className="bg-indigo-100 text-indigo-800">{user.displayName?.[0]?.toUpperCase() || "U"}</AvatarFallback></Avatar></summary><div className="absolute right-0 z-50 mt-2 w-52 rounded-md border bg-popover p-2 shadow-sm"><p className="truncate px-2 py-1 text-sm font-medium">{user.displayName || user.email}</p><button className="w-full rounded px-2 py-2 text-left text-sm hover:bg-secondary" onClick={() => navigate("/profile")}><UserCircle className="mr-2 inline h-4 w-4"/>Profile</button><button className="w-full rounded px-2 py-2 text-left text-sm hover:bg-secondary" onClick={() => void logout()}><LogOut className="mr-2 inline h-4 w-4"/>Log out</button></div></details> : <button aria-label="Sign in" title="Sign in" onClick={() => void signInWithGoogle()} className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-800 transition hover:bg-indigo-200"><UserCircle className="h-4 w-4"/></button>;
+  const userMenu = user ? <details className="relative"><summary className="flex cursor-pointer list-none items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Avatar className="h-8 w-8 border border-border"><AvatarImage src={user.photoURL || undefined} alt={user.displayName || ""}/><AvatarFallback className="bg-indigo-100 text-indigo-800">{user.displayName?.[0]?.toUpperCase() || "U"}</AvatarFallback></Avatar></summary><div className="absolute right-0 z-50 mt-2 w-52 rounded-md border bg-popover p-2 shadow-sm"><p className="truncate px-2 py-1 text-sm font-medium">{user.displayName || 'Prompt Lab member'}</p><button className="w-full rounded px-2 py-2 text-left text-sm hover:bg-secondary" onClick={() => navigate("/profile")}><UserCircle className="mr-2 inline h-4 w-4"/>Profile & settings</button><button className="w-full rounded px-2 py-2 text-left text-sm hover:bg-secondary" onClick={() => void logout()}><LogOut className="mr-2 inline h-4 w-4"/>Log out</button></div></details> : <button aria-label="Sign in" title="Sign in" onClick={() => navigate('/login')} className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-800 transition hover:bg-indigo-200"><UserCircle className="h-4 w-4"/></button>;
   return <>
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-[200px] flex-col border-r border-paper-200 bg-paper-50 px-[15px] py-5 sm:flex">
       <Link to="/" aria-label="Prompt Lab home" className="flex items-center gap-2.5 px-2"><img src="/logo-nav.svg" alt="Prompt Lab" className="h-[35px] w-[35px] rounded-lg"/></Link>

@@ -105,7 +105,7 @@ export function Home() {
       const querySnapshot = await getDocs(q);
       setLastVisible(querySnapshot.docs[querySnapshot.docs.length - 1]);
 
-      return querySnapshot.docs.map((doc) => ({
+      return querySnapshot.docs.filter((doc) => doc.data().isDraft !== true).map((doc) => ({
         id: doc.id,
         ...doc.data(),
         modelType: Array.isArray(doc.data().modelType)

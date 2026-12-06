@@ -10,11 +10,11 @@ import { RecipeDetail } from '@/pages/RecipeDetail';
 import { CreatePrompt } from '@/pages/CreatePrompt';
 import { EditPrompt } from '@/pages/EditPrompt';
 import { Profile } from '@/pages/Profile';
+import { Login } from '@/pages/Login';
 import Admin from '@/pages/Admin';
 import Navigation from '@/components/Navigation';
 import PromptDetail from '@/pages/PromptDetail';
 import { About, TermsOfService, TermsOfUse } from '@/pages/CompanyPages';
-import { Footer } from '@/components/Footer';
 import posthog, { posthogConfigured } from '@/lib/posthog';
 import { useEffect } from 'react';
 import '@/styles/themes.css';
@@ -57,6 +57,7 @@ function App() {
                   <Routes>
                     <Route path="/" element={<Community />} />
                     <Route path="/community" element={<Community />} />
+                    <Route path="/login" element={<Login />} />
                     <Route path="/library" element={<MyRecipes />} />
                     <Route path="/legacy-library" element={<Home />} />
                     <Route path="/recipe/:id" element={<RecipeDetail />} />
@@ -78,7 +79,6 @@ function App() {
                   </Routes>
                 </main>
               </div>
-              <Footer />
               <Toaster />
             </Router>
           </ThemeProvider>

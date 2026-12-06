@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, addDoc, getDocs, query, orderBy } from 'firebase/firestore';
+import { collection, addDoc, deleteDoc, doc, getDoc, getDocs, query, orderBy, updateDoc } from 'firebase/firestore';
 import { useQuery } from '@tanstack/react-query';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,6 +23,9 @@ import { AdUnit } from '@/components/AdUnit';
 import { ImageUpload } from '@/components/ImageUpload';
 import { isFeatureEnabled } from '@/lib/posthog';
 import { ThemeTagsField } from '@/components/ThemeTagsField';
+import { VisualPreviewUpload } from '@/components/VisualPreviewUpload';
+import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
+import { PromptVisualPreview } from '@/types';
 
 const categories = ['Writing', 'Coding', 'Analysis', 'Creative', 'Business', 'Image Generation', 'Other'];
 const modelTypes = [
@@ -55,6 +58,11 @@ export function CreatePrompt() {
   const { user } = useAuth();
   const { data: projects = [] } = useQuery({ queryKey: ['projects', user?.uid], enabled: !!user && !!db, queryFn: async () => { const snapshot = await getDocs(query(collection(db!, 'users', user!.uid, 'projects'), orderBy('updatedAt', 'desc'))); return snapshot.docs.map((item) => ({ id: item.id, name: String(item.data().name ?? 'Project') })); } });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [draftPromptId, setDraftPromptId] = useState<string>();
+  const draftPromptIdRef = useRef<string>();
+  const draftPromiseRef = useRef<Promise<string> | null>(null);
+  const submittedRef = useRef(false);
+  const [visualPreviews, setVisualPreviews] = useState<PromptVisualPreview[]>([]);
   const [formData, setFormData] = useState<CreatePromptFormData>({
     title: '',
     description: '',
@@ -68,6 +76,54 @@ export function CreatePrompt() {
     images: [],
     isAnonymous: false,
   });
+
+  const ensureDraftPromptId = async () => {
+    if (!user) throw new Error('Sign in before uploading a visual preview.');
+    if (!db) throw new Error('Prompt storage is not configured.');
+    if (draftPromptIdRef.current) return draftPromptIdRef.current;
+    if (!draftPromiseRef.current) {
+      draftPromiseRef.current = addDoc(collection(db, 'prompts'), {
+        title: 'Untitled prompt draft',
+        content: '',
+        description: '',
+        category: '',
+        modelType: [],
+        tags: [],
+        authorId: user.uid,
+        creatorId: user.uid,
+        authorName: user.displayName || 'Community member',
+        isPublic: false,
+        isDraft: true,
+        visualPreviews: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }).then((draft) => {
+        draftPromptIdRef.current = draft.id;
+        setDraftPromptId(draft.id);
+        return draft.id;
+      }).catch((error) => {
+        draftPromiseRef.current = null;
+        throw error;
+      });
+    }
+    return draftPromiseRef.current;
+  };
+
+  useEffect(() => () => {
+    const id = draftPromptIdRef.current;
+    if (!id || submittedRef.current || !db) return;
+    void (async () => {
+      try {
+        const draft = await getDoc(doc(db!, 'prompts', id));
+        const storedMedia = draft.data()?.visualPreviews;
+        const media = (Array.isArray(storedMedia) ? storedMedia : []) as PromptVisualPreview[];
+        await Promise.all(media.map((item) => deletePromptPreviewFiles([item]).catch(() => undefined)));
+        await deleteDoc(doc(db!, 'prompts', id));
+      } catch (error) {
+        console.error('Could not clean up an unfinished prompt draft:', error);
+      }
+    })();
+  }, []);
 
   if (!user) {
     navigate('/');
@@ -98,9 +154,12 @@ export function CreatePrompt() {
         updatedAt: new Date(),
         upvotes: 0,
         images: formData.images,
+        visualPreviews,
       };
 
-      const docRef = await addDoc(collection(db, 'prompts'), promptData);
+      const docRef = draftPromptId ? { id: draftPromptId } : await addDoc(collection(db, 'prompts'), promptData);
+      if (draftPromptId) await updateDoc(doc(db, 'prompts', draftPromptId), { ...promptData, isDraft: false });
+      submittedRef.current = true;
       toast.success('Prompt created successfully!');
       navigate(`/prompt/${docRef.id}`);
     } catch (error) {
@@ -228,6 +287,8 @@ export function CreatePrompt() {
             />
           </div>
         )}
+
+        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={draftPromptId} onEnsurePromptId={ensureDraftPromptId} />
 
         <div className="flex items-center space-x-2">
           <input

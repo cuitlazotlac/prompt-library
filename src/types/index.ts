@@ -1,11 +1,44 @@
 export interface User {
   uid: string;
-  email: string;
+  email: string | null;
   displayName: string;
   photoURL: string;
   role: 'admin' | 'creator' | 'viewer';
   createdAt: string;
   lastLogin: string;
+  providers?: string[];
+  xProfile?: XProfile | null;
+  show_x_as_author?: boolean;
+}
+
+export interface XProfile {
+  id: string;
+  username: string | null;
+  displayName: string;
+  photoURL: string | null;
+  profileURL: string | null;
+}
+
+export interface PublicAuthorProfile {
+  displayName: string;
+  photoURL: string | null;
+  identityType: 'promptlab' | 'x';
+  xUsername?: string;
+  xProfileUrl?: string;
+}
+
+export interface PromptVisualPreview {
+  id: string;
+  promptId: string;
+  storagePath: string;
+  thumbnailStoragePath?: string;
+  mediaType: 'image' | 'video';
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+  order: number;
+  isPrimary: boolean;
+  createdAt: string;
 }
 
 export interface Prompt {
@@ -33,6 +66,7 @@ export interface Prompt {
     url: string;
     name: string;
   }[];
+  visualPreviews?: PromptVisualPreview[];
   creatorId: string;
   isPublic: boolean;
 }

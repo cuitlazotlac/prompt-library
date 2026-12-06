@@ -15,6 +15,7 @@ import { ImagePreview } from './ImagePreview';
 import { VoteButtons } from './VoteButtons';
 import { isFeatureEnabled } from '@/lib/posthog';
 import { LoginDialog } from '@/components/LoginDialog';
+import { PromptPreviewThumbnail } from '@/components/PromptPreviewThumbnail';
 
 interface PromptCardProps {
   prompt: Prompt;
@@ -70,6 +71,7 @@ export function PromptCard({ prompt, onFavorite, isFavorite }: PromptCardProps) 
 
   return (
     <Card className="flex flex-col h-full">
+      <PromptPreviewThumbnail previews={prompt.visualPreviews} className="mx-4 mt-4 aspect-video" />
       <CardHeader className="pb-2">
         {/* Mobile layout: voting row, then title row, then description row */}
         <div className="block sm:hidden w-full">
@@ -216,4 +218,4 @@ export function PromptCard({ prompt, onFavorite, isFavorite }: PromptCardProps) 
       </CardFooter>
     </Card>
   );
-} 
+}

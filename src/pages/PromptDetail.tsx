@@ -31,6 +31,9 @@ import { SharePrompt } from '@/components/SharePrompt';
 import { ImagePreview } from '@/components/ImagePreview';
 import { VoteButtons } from '@/components/VoteButtons';
 import { isFeatureEnabled } from '@/lib/posthog';
+import { PromptAuthor } from '@/components/PromptAuthor';
+import { VisualPreviewGallery } from '@/components/VisualPreviewGallery';
+import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
 
 export default function PromptDetail() {
   const { id } = useParams<{ id: string }>();
@@ -130,6 +133,7 @@ export default function PromptDetail() {
           userId: data.userId || data.authorId || '',
           authorId: data.authorId || data.userId || '',
           authorName: data.authorName || 'Anonymous',
+          isPublic: data.isPublic === true,
           createdAt: data.createdAt?.toDate() || new Date(),
           updatedAt: data.updatedAt?.toDate() || new Date(),
           favorites: data.favorites || 0,
@@ -138,6 +142,7 @@ export default function PromptDetail() {
           usageTips: data.usageTips || [],
           recommendedModels: data.recommendedModels || [],
           images: data.images || [],
+          visualPreviews: Array.isArray(data.visualPreviews) ? data.visualPreviews : [],
           userVote,
           score: data.score || 0,
           voteCount: data.voteCount || 0,
@@ -216,6 +221,7 @@ export default function PromptDetail() {
     }
 
     try {
+      await deletePromptPreviewFiles(prompt.visualPreviews || []);
       await deleteDoc(doc(db, 'prompts', prompt.id));
       toast.success('Prompt deleted successfully');
       navigate('/');
@@ -336,7 +342,7 @@ export default function PromptDetail() {
             <div className="w-full">
               <CardTitle className="text-2xl break-words">{prompt?.title}</CardTitle>
               <CardDescription className="mt-1">
-                Created by {prompt?.authorName || 'Anonymous'}
+                Created by {prompt?.isPublic ? <PromptAuthor authorId={prompt.authorId} fallbackName={prompt.authorName || 'Anonymous'} /> : prompt?.authorName || 'Anonymous'}
               </CardDescription>
             </div>
           </div>
@@ -356,7 +362,7 @@ export default function PromptDetail() {
               <div className="min-w-0 flex-1">
                 <CardTitle className="text-3xl">{prompt?.title}</CardTitle>
                 <CardDescription className="mt-2">
-                  Created by {prompt?.authorName || 'Anonymous'}
+                  Created by {prompt?.isPublic ? <PromptAuthor authorId={prompt.authorId} fallbackName={prompt.authorName || 'Anonymous'} /> : prompt?.authorName || 'Anonymous'}
                 </CardDescription>
               </div>
             </div>
@@ -429,6 +435,7 @@ export default function PromptDetail() {
           </div>
         </CardHeader>
         <CardContent className="space-y-6">
+          {prompt.visualPreviews?.length ? <VisualPreviewGallery previews={prompt.visualPreviews} title={prompt.title} /> : null}
           <div>
             <h3 className="mb-2 font-semibold">Description</h3>
             <p className="text-muted-foreground">{prompt.description}</p>
