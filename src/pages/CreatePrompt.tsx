@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, orderBy } from 'firebase/firestore';
+import { useQuery } from '@tanstack/react-query';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { Prompt } from '@/types';
@@ -21,6 +22,7 @@ import '@/styles/model-colors.css';
 import { AdUnit } from '@/components/AdUnit';
 import { ImageUpload } from '@/components/ImageUpload';
 import { isFeatureEnabled } from '@/lib/posthog';
+import { ThemeTagsField } from '@/components/ThemeTagsField';
 
 const categories = ['Writing', 'Coding', 'Analysis', 'Creative', 'Business', 'Image Generation', 'Other'];
 const modelTypes = [
@@ -40,7 +42,10 @@ interface CreatePromptFormData {
   content: string;
   category: string;
   modelType: string[];
-  tags: string;
+  tags: string[];
+  theme: string;
+  projectId: string;
+  isPublic: boolean;
   images: { url: string; name: string }[];
   isAnonymous: boolean;
 }
@@ -48,6 +53,7 @@ interface CreatePromptFormData {
 export function CreatePrompt() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { data: projects = [] } = useQuery({ queryKey: ['projects', user?.uid], enabled: !!user && !!db, queryFn: async () => { const snapshot = await getDocs(query(collection(db!, 'users', user!.uid, 'projects'), orderBy('updatedAt', 'desc'))); return snapshot.docs.map((item) => ({ id: item.id, name: String(item.data().name ?? 'Project') })); } });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState<CreatePromptFormData>({
     title: '',
@@ -55,7 +61,10 @@ export function CreatePrompt() {
     content: '',
     category: '',
     modelType: [],
-    tags: '',
+    tags: [],
+    theme: '',
+    projectId: '',
+    isPublic: true,
     images: [],
     isAnonymous: false,
   });
@@ -78,8 +87,12 @@ export function CreatePrompt() {
         content: formData.content,
         category: formData.category,
         modelType: formData.modelType,
-        tags: formData.tags.split(',').map(tag => tag.trim()).filter(Boolean),
+        tags: formData.tags,
+        theme: formData.theme,
+        projectId: formData.projectId || null,
+        isPublic: formData.isPublic,
         authorId: user.uid,
+        creatorId: user.uid,
         authorName: formData.isAnonymous ? 'Anonymous' : (user.displayName || 'Anonymous'),
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -202,18 +215,9 @@ export function CreatePrompt() {
           </div>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex justify-between items-baseline">
-            <Label htmlFor="tags">Tags (comma-separated)</Label>
-            <span className="text-sm text-muted-foreground">(Optional)</span>
-          </div>
-          <Input
-            id="tags"
-            value={formData.tags}
-            onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
-            placeholder="e.g. writing, story, creative"
-          />
-        </div>
+        <ThemeTagsField theme={formData.theme} tags={formData.tags} onThemeChange={(theme) => setFormData({ ...formData, theme, category: theme })} onTagsChange={(tags) => setFormData({ ...formData, tags })} />
+        <div className="space-y-2"><Label htmlFor="project">Project</Label><select id="project" value={formData.projectId} onChange={(event) => setFormData({ ...formData, projectId: event.target.value })} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Uncategorized</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div>
+        <div className="space-y-2"><Label htmlFor="visibility">Visibility</Label><select id="visibility" value={formData.isPublic ? "public" : "private"} onChange={(event) => setFormData({ ...formData, isPublic: event.target.value === "public" })} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="private">Private — only you</option><option value="public">Public — share with Community</option></select></div>
 
         {isFeatureEnabled('enable-image-upload') && (
           <div className="space-y-2">
@@ -242,4 +246,4 @@ export function CreatePrompt() {
       </form>
     </div>
   );
-} 
+}

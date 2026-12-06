@@ -1,9 +1,12 @@
 import { MailIcon } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { useLocation } from 'react-router-dom';
 
 export function Footer() {
+  const { pathname } = useLocation();
+  if (pathname === '/' || pathname === '/library') return null;
   return (
-    <footer className="border-t bg-background">
+    <footer className="border-t bg-background sm:ml-[200px]">
       <div className="container flex min-h-16 items-center justify-between px-4">
         <div className="flex gap-4 items-center">
           <div className="flex gap-2 items-center">

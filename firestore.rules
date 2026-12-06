@@ -8,13 +8,13 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isAuthenticated() && 
+      return isAuthenticated() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
     function isCreator() {
-      return isAuthenticated() && 
+      return isAuthenticated() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'creator' ||
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
@@ -28,27 +28,30 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated() && isOwner(userId);
-      allow update: if isAdmin() || (isOwner(userId) && 
+      allow update: if isAdmin() || (isOwner(userId) &&
         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])));
       allow delete: if isAdmin();
     }
 
     // Prompts collection
     match /prompts/{promptId} {
-      allow read: if true;  // Allow public read access to prompts
-      allow create: if isAuthenticated();
-      allow update: if isAdmin() || 
-                   (resource.data.creatorId == request.auth.uid) ||
-                   (isAuthenticated() && 
+      allow read: if resource.data.isPublic == true || (isAuthenticated() && (resource.data.authorId == request.auth.uid || resource.data.creatorId == request.auth.uid)) || (resource.data.isPublic == null && resource.data.visibility != 'private');
+      allow create: if isAuthenticated() && request.resource.data.authorId == request.auth.uid && request.resource.data.creatorId == request.auth.uid;
+      allow update: if isAdmin() ||
+                   (isAuthenticated() && (resource.data.authorId == request.auth.uid || resource.data.creatorId == request.auth.uid)) ||
+                   (isAuthenticated() &&
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['score', 'updatedAt', 'voteCount', 'userVote']));
-      allow delete: if isAdmin() || 
-                   (resource.data.creatorId == request.auth.uid);
+      allow delete: if isAdmin() || (isAuthenticated() && (resource.data.authorId == request.auth.uid || resource.data.creatorId == request.auth.uid));
+    }
+
+    match /users/{userId}/projects/{projectId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
     }
 
     // Favorites collection
     match /favorites/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
-      
+
       // Allow access to subcollections
       match /{document=**} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
@@ -70,4 +73,4 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && isOwner(userId);
     }
   }
-} 
+}

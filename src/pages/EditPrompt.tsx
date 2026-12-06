@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
-import { doc, getDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import { doc, getDoc, updateDoc, deleteDoc, getDocs, collection, orderBy, query as firestoreQuery } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "react-hot-toast";
 import { Prompt } from "@/types";
 import { ModelIcon } from "@/components/ModelIcon";
-import { BookOpenIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { TrashIcon } from "@heroicons/react/24/outline";
 import { AdUnit } from '@/components/AdUnit';
 import { useQueryClient } from "@tanstack/react-query";
 import { AI_MODELS } from '@/lib/constants';
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ImageUpload } from '@/components/ImageUpload';
 import { isFeatureEnabled } from '@/lib/posthog';
+import { ThemeTagsField } from '@/components/ThemeTagsField';
 
 export function EditPrompt() {
   const { id } = useParams();
@@ -41,6 +42,9 @@ export function EditPrompt() {
   const [category, setCategory] = useState("");
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
+  const [theme, setTheme] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
   const [newTag, setNewTag] = useState("");
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [images, setImages] = useState<{ url: string; name: string }[]>([]);
@@ -68,6 +72,7 @@ export function EditPrompt() {
   };
 
   const { data: prompt, isLoading, error } = useQuery(queryOptions);
+  const { data: projects = [] } = useQuery({ queryKey: ["projects", user?.uid], enabled: !!user && !!db, queryFn: async () => { const snapshot = await getDocs(firestoreQuery(collection(db!, "users", user!.uid, "projects"), orderBy("updatedAt", "desc"))); return snapshot.docs.map((item) => ({ id: item.id, name: String(item.data().name ?? "Project") })); } });
 
   useEffect(() => {
     // Check if user is logged in
@@ -96,7 +101,10 @@ export function EditPrompt() {
       setContent(prompt.content);
       setCategory(prompt.category);
       setSelectedModels(prompt.modelType || []);
-      setTags(prompt.tags);
+      setTags(Array.isArray(prompt.tags) ? prompt.tags : []);
+      setTheme(prompt.theme || prompt.category || "");
+      setProjectId(prompt.projectId || "");
+      setIsPublic(prompt.isPublic !== false);
       setImages(prompt.images || []);
       setIsAnonymous(prompt.authorName === 'Anonymous');
     }
@@ -135,6 +143,9 @@ export function EditPrompt() {
         category,
         modelType: selectedModels,
         tags,
+        theme,
+        projectId: projectId || null,
+        isPublic,
         images,
         authorName: isAnonymous ? 'Anonymous' : (user.displayName || 'Anonymous'),
         updatedAt: new Date(),
@@ -143,7 +154,7 @@ export function EditPrompt() {
       // Invalidate both the specific prompt query and the prompts list
       queryClient.invalidateQueries({ queryKey: ["prompt", id] });
       queryClient.invalidateQueries({ queryKey: ["prompts"] });
-      
+
       toast.success("Prompt updated successfully!");
       navigate(`/prompt/${id}`);
     } catch (error) {
@@ -166,7 +177,7 @@ export function EditPrompt() {
       // Invalidate queries
       queryClient.invalidateQueries({ queryKey: ["prompt", id] });
       queryClient.invalidateQueries({ queryKey: ["prompts"] });
-      
+
       toast.success("Prompt deleted successfully");
       navigate("/"); // Navigate back to home after deletion
     } catch (error) {
@@ -196,14 +207,6 @@ export function EditPrompt() {
   return (
     <div className="container py-8 max-w-2xl">
       <div className="mb-8">
-        <div className="flex gap-2 items-center mb-4 text-sm text-muted-foreground">
-          <Link to="/" className="flex gap-1 items-center transition-colors hover:text-foreground">
-            <BookOpenIcon className="w-4 h-4" />
-            <span>Home</span>
-          </Link>
-          <span>/</span>
-          <span className="text-foreground">Edit Prompt</span>
-        </div>
         <h1 className="text-3xl font-bold">Edit Prompt</h1>
         <p className="text-muted-foreground">Update your AI prompt</p>
       </div>
@@ -241,23 +244,9 @@ export function EditPrompt() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="category">Category</Label>
-            <Select value={category} onValueChange={setCategory}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select category" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Writing">Writing</SelectItem>
-                <SelectItem value="Coding">Coding</SelectItem>
-                <SelectItem value="Analysis">Analysis</SelectItem>
-                <SelectItem value="Creative">Creative</SelectItem>
-                <SelectItem value="Analysis">Image Generation</SelectItem>
-                <SelectItem value="Business">Business</SelectItem>
-                <SelectItem value="Analysis">Other</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+        <ThemeTagsField theme={theme} tags={tags} onThemeChange={(value) => { setTheme(value); setCategory(value); }} onTagsChange={setTags} />
+        <div className="space-y-2"><Label htmlFor="project">Project</Label><select id="project" value={projectId} onChange={(event) => setProjectId(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Uncategorized</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div>
+        <div className="space-y-2"><Label htmlFor="visibility">Visibility</Label><select id="visibility" value={isPublic ? "public" : "private"} onChange={(event) => setIsPublic(event.target.value === "public")} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="private">Private — only you</option><option value="public">Public — share with Community</option></select></div>
 
           <div className="space-y-2">
             <Label htmlFor="modelTypes">Preferred AI Models</Label>
@@ -376,4 +365,4 @@ export function EditPrompt() {
       </form>
     </div>
   );
-} 
+}

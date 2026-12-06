@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { collection, query, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, orderBy, getDocs, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Prompt } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { ModelIcon } from '@/components/ModelIcon';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -18,21 +18,21 @@ interface SearchModalProps {
 
 export function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
 
   const { data: prompts } = useQuery({
     queryKey: ['prompts'],
     queryFn: async () => {
-      const q = query(collection(db, 'prompts'), orderBy('createdAt', 'desc'));
-      const querySnapshot = await getDocs(q);
-      return querySnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Prompt[];
-    }
+      if (!db) return { prompts: [] as Prompt[], projects: [] as { id: string; name: string }[] };
+      const queries = [getDocs(query(collection(db, 'prompts'), where('isPublic', '==', true), orderBy('createdAt', 'desc'))), ...(user ? [getDocs(query(collection(db, 'prompts'), where('authorId', '==', user.uid)))] : []), ...(user ? [getDocs(collection(db, 'users', user.uid, 'projects'))] : [])];
+      const [publicSnap, ownSnap, projectSnap] = await Promise.all(queries);
+      const prompts = [...publicSnap.docs, ...(ownSnap?.docs ?? [])].filter((doc, index, list) => list.findIndex((other) => other.id === doc.id) === index).map((doc) => ({ id: doc.id, ...doc.data() } as Prompt));
+      return { prompts, projects: (projectSnap?.docs ?? []).map((doc) => ({ id: doc.id, name: String(doc.data().name ?? 'Project') })) };
+    }, enabled: isOpen
   });
 
-  const filteredPrompts = prompts?.filter(prompt => {
+  const filteredPrompts = prompts?.prompts.filter(prompt => {
     if (!searchQuery) return false;
     return (
       prompt.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -41,13 +41,15 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
       prompt.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
       prompt.tags?.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()))
     );
-  }).slice(0, 10); // Limit to 10 results
+  }).slice(0, 10);
+  const filteredProjects = prompts?.projects.filter((project) => project.name.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5);
 
   const handleSelect = (promptId: string) => {
     navigate(`/prompt/${promptId}`);
     onClose();
     setSearchQuery('');
   };
+  const handleProjectSelect = (projectId: string) => { navigate(`/library?project=${projectId}`); onClose(); setSearchQuery(''); };
 
   // Reset search when modal closes
   useEffect(() => {
@@ -80,12 +82,13 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
           />
         </div>
         <div className="max-h-[400px] overflow-y-auto">
-          {filteredPrompts?.length === 0 ? (
+          {filteredPrompts?.length === 0 && filteredProjects?.length === 0 ? (
             <div className="p-4 text-sm text-muted-foreground text-center">
               {searchQuery ? 'No prompts found' : 'Start typing to search...'}
             </div>
           ) : (
             <div className="py-2">
+              {filteredProjects?.map((project) => <button key={`project-${project.id}`} className="w-full px-4 py-3 text-left hover:bg-accent" onClick={() => handleProjectSelect(project.id)}><div className="font-medium">{project.name}</div><div className="text-xs text-muted-foreground">Project</div></button>)}
               {filteredPrompts?.map((prompt) => (
                 <button
                   key={prompt.id}
@@ -96,7 +99,7 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
                     {/* First row: Model icon and title */}
                     <div className="flex items-center gap-2">
                       <ModelIcon model={prompt.modelType[0]} className="w-4 h-4" />
-                      <div className="font-medium truncate">{prompt.title}</div>
+                      <div className="font-medium truncate">{prompt.title}</div><span className="text-xs text-muted-foreground">{prompt.authorId === user?.uid ? 'Your prompt' : 'Community prompt'}</span>
                     </div>
                     {/* Second row: Description */}
                     <div className="text-sm text-muted-foreground line-clamp-1">

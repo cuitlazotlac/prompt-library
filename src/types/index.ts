@@ -14,6 +14,8 @@ export interface Prompt {
   content: string;
   description: string;
   category: string;
+  theme?: string;
+  projectId?: string;
   tags: string[];
   modelType: string[];
   authorId: string;
@@ -21,6 +23,8 @@ export interface Prompt {
   createdAt: string;
   updatedAt: string;
   upvotes: number;
+  score?: number;
+  favorites?: number;
   isFeatured: boolean;
   isFlagged: boolean;
   usageTips?: string;
@@ -44,4 +48,4 @@ export interface UserVote {
   promptId: string;
   vote: 1 | -1;
   createdAt: Date;
-} 
+}

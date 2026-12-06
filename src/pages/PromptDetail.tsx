@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -49,9 +48,9 @@ export default function PromptDetail() {
   const toggleFavoriteMutation = useMutation({
     mutationFn: async ({ promptId, isFavorite }: { promptId: string; isFavorite: boolean }) => {
       if (!user) throw new Error('User not authenticated');
-      
+
       const favoriteRef = doc(db, 'favorites', user.uid, 'prompts', promptId);
-      
+
       if (isFavorite) {
         await deleteDoc(favoriteRef);
       } else {
@@ -78,12 +77,12 @@ export default function PromptDetail() {
         navigate('/');
         return;
       }
-      
+
       setIsLoading(true);
       try {
         const docRef = doc(db, 'prompts', id);
         const docSnap = await getDoc(docRef);
-        
+
         if (!docSnap.exists()) {
           toast.error('Prompt not found');
           navigate('/');
@@ -92,18 +91,18 @@ export default function PromptDetail() {
 
         const data = docSnap.data();
         console.log('Raw prompt data:', data); // Debug log
-        
+
         // Validate required fields
         const requiredFields = ['title', 'content', 'description', 'category'];
         const missingFields = requiredFields.filter(field => !data[field]);
-        
+
         if (missingFields.length > 0) {
           console.error('Missing required fields:', missingFields);
           toast.error('Invalid prompt data');
           navigate('/');
           return;
         }
-        
+
         // Fetch user's vote if logged in
         let userVote: 'up' | 'down' | null = null;
         if (user) {
@@ -118,7 +117,7 @@ export default function PromptDetail() {
             // Don't fail the whole prompt load if vote fetch fails
           }
         }
-        
+
         const promptData = {
           id: docSnap.id,
           title: data.title,
@@ -143,10 +142,10 @@ export default function PromptDetail() {
           score: data.score || 0,
           voteCount: data.voteCount || 0,
         } as Prompt;
-        
+
         console.log('Processed prompt data:', promptData); // Debug log
         setPrompt(promptData);
-        
+
         // Check if user has favorited
         if (user) {
           try {
@@ -251,20 +250,6 @@ export default function PromptDetail() {
 
   return (
     <div className="container py-8 max-w-4xl">
-      <Breadcrumb className="mb-6">
-        <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbLink asChild>
-              <Link to="/">Home</Link>
-            </BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem>
-            <BreadcrumbPage>{prompt?.title}</BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-
       <Card>
         <CardHeader>
           {/* Mobile layout */}
@@ -301,8 +286,8 @@ export default function PromptDetail() {
                   </TooltipProvider>
                 ))}
               </div>
-              <SharePrompt 
-                promptId={prompt.id} 
+              <SharePrompt
+                promptId={prompt.id}
                 title={prompt.title}
               />
               {user && (
@@ -395,8 +380,8 @@ export default function PromptDetail() {
                   </TooltipProvider>
                 ))}
               </div>
-              <SharePrompt 
-                promptId={prompt.id} 
+              <SharePrompt
+                promptId={prompt.id}
                 title={prompt.title}
               />
               {user && (
@@ -540,4 +525,4 @@ export default function PromptDetail() {
       </Card>
     </div>
   );
-} 
+}

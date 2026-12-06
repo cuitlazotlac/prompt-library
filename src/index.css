@@ -1,5 +1,5 @@
 @import './styles/themes.css';
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -7,48 +7,70 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 7%;
-    --card: 0 0% 100%;
+    --paper-50: #F3F1EC;
+    --paper-100: #EDEBE6;
+    --paper-200: #D9D7D2;
+    --paper-300: #BFBDB9;
+    --paper-400: #A3A19D;
+    --paper-500: #888681;
+    --paper-600: #6D6C67;
+    --paper-700: #54524E;
+    --paper-800: #3C3A36;
+    --paper-900: #252420;
+    --paper-surface: #FBFAF7;
+    --indigo-50: #F4F7FF;
+    --indigo-100: #E4EBFE;
+    --indigo-200: #C9D6FE;
+    --indigo-300: #A5BBFF;
+    --indigo-400: #7E9AFF;
+    --indigo-500: #5B78FA;
+    --indigo-600: #3A4FD1;
+    --indigo-700: #3245AC;
+    --indigo-800: #202E84;
+    --indigo-900: #10175F;
+    --font-display: "Instrument Serif", Georgia, serif;
+    --background: 40 19% 94%;
+    --foreground: 45 7% 14%;
+    --card: 40 25% 98%;
     --card-foreground: 0 0% 3.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 0 0% 3.9%;
-    --primary: 267 58% 68%;
-    --primary-foreground: 0 0% 0%;
-    --secondary: 0 0% 96%;
+    --primary: 234 62% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 40 15% 91%;
     --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96%;
-    --muted-foreground: 0 0% 39%;
-    --accent: 267 58% 68%;
-    --accent-foreground: 0 0% 0%;
+    --muted: 40 15% 91%;
+    --muted-foreground: 40 4% 43%;
+    --accent: 226 100% 97%;
+    --accent-foreground: 234 62% 32%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 267 58% 68%;
-    --radius: 1rem;
+    --border: 40 8% 84%;
+    --input: 40 8% 84%;
+    --ring: 234 62% 52%;
+    --radius: 0.5rem;
   }
 
   .dark {
-    --background: 0 0% 7%;
-    --foreground: 0 0% 96%;
-    --card: 0 0% 11%;
-    --card-foreground: 0 0% 96%;
-    --popover: 0 0% 11%;
-    --popover-foreground: 0 0% 96%;
-    --primary: 267 58% 68%;
-    --primary-foreground: 0 0% 0%;
-    --secondary: 0 0% 16%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 16%;
-    --muted-foreground: 0 0% 66%;
-    --accent: 267 58% 68%;
-    --accent-foreground: 0 0% 0%;
+    --background: 40 8% 12%;
+    --foreground: 40 15% 92%;
+    --card: 40 7% 16%;
+    --card-foreground: 40 15% 92%;
+    --popover: 40 7% 16%;
+    --popover-foreground: 40 15% 92%;
+    --primary: 230 92% 70%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 40 5% 22%;
+    --secondary-foreground: 40 15% 92%;
+    --muted: 40 5% 22%;
+    --muted-foreground: 40 6% 68%;
+    --accent: 230 30% 23%;
+    --accent-foreground: 225 100% 90%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 20%;
-    --input: 0 0% 25%;
-    --ring: 267 58% 68%;
+    --border: 40 5% 29%;
+    --input: 40 5% 29%;
+    --ring: 230 92% 70%;
   }
 }
 
@@ -59,10 +81,17 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
-    font-family: "Pinterest Sans", "Poppins", ui-sans-serif, system-ui, sans-serif;
+    font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
     transition: background-color 180ms ease, color 180ms ease;
   }
 }
+
+.font-display { font-family: var(--font-display); font-weight: 400; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.02em; }
+
+/* Keep older screens inside the same compact, low-shadow visual system. */
+.rounded-xl, .rounded-2xl, .rounded-3xl { border-radius: 0.5rem; }
+.shadow-md, .shadow-lg, .shadow-xl { box-shadow: 0 1px 3px rgb(37 36 32 / 0.08); }
 
 /* Custom scrollbar styles */
 ::-webkit-scrollbar {

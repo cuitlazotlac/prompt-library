@@ -4,7 +4,7 @@ import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { Home } from '@/pages/Home';
-import { RecipeFlow } from '@/pages/RecipeFlow';
+import { Community } from '@/pages/Community';
 import { MyRecipes } from '@/pages/MyRecipes';
 import { RecipeDetail } from '@/pages/RecipeDetail';
 import { CreatePrompt } from '@/pages/CreatePrompt';
@@ -52,9 +52,10 @@ function App() {
             <Router>
               <div className="flex flex-col min-h-screen">
                 <Navigation />
-                <main className="flex-1">
+                <main className="flex-1 bg-paper-50 sm:ml-[200px]">
                   <Routes>
-                    <Route path="/" element={<RecipeFlow />} />
+                    <Route path="/" element={<Community />} />
+                    <Route path="/community" element={<Community />} />
                     <Route path="/library" element={<MyRecipes />} />
                     <Route path="/legacy-library" element={<Home />} />
                     <Route path="/recipe/:id" element={<RecipeDetail />} />

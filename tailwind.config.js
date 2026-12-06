@@ -17,10 +17,24 @@ module.exports = {
     },
     extend: {
       fontFamily: {
-        sans: ['Pinterest Sans', 'Poppins', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['Berkeley Mono', 'ui-monospace', 'monospace'],
+        display: ['Instrument Serif', 'Georgia', 'serif'],
+        brand: ['Instrument Sans', 'Inter', 'sans-serif'],
       },
       colors: {
+        paper: {
+          50: 'var(--paper-50)', 100: 'var(--paper-100)', 200: 'var(--paper-200)',
+          300: 'var(--paper-300)', 400: 'var(--paper-400)', 500: 'var(--paper-500)',
+          600: 'var(--paper-600)', 700: 'var(--paper-700)', 800: 'var(--paper-800)',
+          900: 'var(--paper-900)', surface: 'var(--paper-surface)',
+        },
+        indigo: {
+          50: 'var(--indigo-50)', 100: 'var(--indigo-100)', 200: 'var(--indigo-200)',
+          300: 'var(--indigo-300)', 400: 'var(--indigo-400)', 500: 'var(--indigo-500)',
+          600: 'var(--indigo-600)', 700: 'var(--indigo-700)', 800: 'var(--indigo-800)',
+          900: 'var(--indigo-900)',
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

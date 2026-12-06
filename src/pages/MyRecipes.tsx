@@ -1,62 +1,58 @@
-import { FormEvent, useMemo, useState } from "react";
-import { Clock3, Folder, FolderPlus, Globe2, Grid2X2, List, Plus, Search, UserRound } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { addDoc, collection, getDocs, orderBy, query, where } from "firebase/firestore";
+import { ArrowUpRight, Folder, FolderPlus, Globe2, LockKeyhole, Plus, Search, X } from "lucide-react";
+import { db } from "@/lib/firebase";
+import { useAuth } from "@/contexts/AuthContext";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useAuth } from "@/contexts/AuthContext";
-import { FcGoogle } from "react-icons/fc";
-import { getProjects, getRecipes, saveProjects } from "@/lib/recipeLibrary";
-import { Project } from "@/types/project";
+import { Prompt } from "@/types";
 
-type LibraryTab = "personal" | "public";
-type ViewMode = "grid" | "list";
-
-const dateLabel = (date?: string) => date ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(date)) : "Not visited yet";
+const date = (value: unknown) => { if (!value) return "—"; const d = value instanceof Date ? value : typeof (value as { toDate?: () => Date }).toDate === "function" ? (value as { toDate: () => Date }).toDate() : new Date(value as string); return Number.isNaN(d.getTime()) ? "—" : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(d); };
 
 export function MyRecipes() {
-  const navigate = useNavigate();
   const { user, signInWithGoogle } = useAuth();
-  const [folders, setFolders] = useState<Project[]>(getProjects);
-  const [recipes] = useState(getRecipes);
-  const [tab, setTab] = useState<LibraryTab>("public");
-  const [selectedFolder, setSelectedFolder] = useState("all");
-  const [query, setQuery] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("grid");
-  const [sortBy, setSortBy] = useState<"updated" | "created" | "visited">("updated");
-  const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const [newFolderName, setNewFolderName] = useState("");
-
-  const visibleRecipes = useMemo(() => recipes.filter((recipe) => {
-    const isPublic = recipe.visibility === "public";
-    const text = `${recipe.name} ${recipe.description} ${recipe.keywords.join(" ")} ${recipe.tags.join(" ")}`.toLowerCase();
-    return (tab === "public" ? isPublic : !isPublic) && (selectedFolder === "all" || recipe.projectId === selectedFolder) && text.includes(query.toLowerCase().trim());
-  }).sort((a, b) => {
-    const field = sortBy === "created" ? "createdAt" : sortBy === "visited" ? "lastVisitedAt" : "updatedAt";
-    return (b[field] ?? "").localeCompare(a[field] ?? "");
-  }), [recipes, tab, selectedFolder, query, sortBy]);
-
-  const createFolder = (event: FormEvent) => {
-    event.preventDefault();
-    if (!newFolderName.trim()) return;
-    const now = new Date().toISOString();
-    const folder: Project = { id: `folder-${Date.now()}`, name: newFolderName.trim(), parentId: selectedFolder === "all" ? undefined : selectedFolder, createdAt: now, updatedAt: now };
-    const next = [...folders, folder];
-    setFolders(next);
-    saveProjects(next);
-    setSelectedFolder(folder.id);
-    setNewFolderName("");
-    setNewFolderOpen(false);
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [newProject, setNewProject] = useState("");
+  const [showProjects, setShowProjects] = useState(false);
+  const [showProjectForm, setShowProjectForm] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const selectedProject = params.get("project") || "";
+  const { data: projects = [] } = useQuery({ queryKey: ["projects", user?.uid], enabled: !!user && !!db, queryFn: async () => { const snap = await getDocs(query(collection(db!, "users", user!.uid, "projects"), orderBy("updatedAt", "desc"))); return snap.docs.map((d) => ({ id: d.id, ...d.data() } as { id: string; name: string; updatedAt?: unknown })); } });
+  const { data: prompts = [] } = useQuery({ queryKey: ["my-prompts", user?.uid], enabled: !!user && !!db, queryFn: async () => { const snap = await getDocs(query(collection(db!, "prompts"), where("authorId", "==", user!.uid))); return snap.docs.map((d) => ({ id: d.id, ...d.data(), tags: Array.isArray(d.data().tags) ? d.data().tags : [] } as Prompt)); } });
+  const filtered = useMemo(() => prompts.filter((p) => (!selectedProject || p.projectId === selectedProject) && `${p.title} ${p.description} ${p.theme ?? p.category ?? ""} ${(p.tags ?? []).join(" ")} ${(p.modelType ?? []).join(" ")}`.toLowerCase().includes(search.toLowerCase().trim())), [prompts, search, selectedProject]);
+  const projectPrompts = filtered.filter((prompt) => prompt.projectId);
+  const uncategorized = filtered.filter((prompt) => !prompt.projectId);
+  const createProject = async () => {
+    if (!user || !db || !newProject.trim()) return;
+    const now = new Date();
+    await addDoc(collection(db, "users", user.uid, "projects"), { name: newProject.trim(), createdAt: now, updatedAt: now });
+    setNewProject(""); setShowProjectForm(false);
+    client.invalidateQueries({ queryKey: ["projects", user.uid] });
   };
+  const projectCards = projects.slice(0, showProjects ? undefined : 4);
 
-  return <div className="min-h-[calc(100vh-8rem)] bg-background"><div className="container max-w-6xl px-4 py-10 sm:py-14">
-    <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm font-medium text-muted-foreground">Browse public Recipes, organize your own, and reuse them anytime</p><h1 className="mt-2 text-4xl font-semibold tracking-tight">Browse recipes</h1></div><div className="flex flex-wrap gap-2">{user && <Button onClick={() => setNewFolderOpen(true)} variant="outline" className="w-fit gap-2 rounded-full"><FolderPlus className="h-4 w-4" />New folder</Button>}<Button onClick={() => navigate("/")} className="w-fit gap-2 rounded-full"><Plus className="h-4 w-4" />Create prompt</Button></div></div>
-    <div className="mt-8 flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-center sm:justify-between"><div className="flex gap-6"><button onClick={() => { setTab("public"); setSelectedFolder("all"); }} className={`flex items-center gap-2 border-b-2 pb-3 text-sm font-medium ${tab === "public" ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}><Globe2 className="h-4 w-4" />Public recipes</button><button onClick={() => { setTab("personal"); setSelectedFolder("all"); }} className={`flex items-center gap-2 border-b-2 pb-3 text-sm font-medium ${tab === "personal" ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}><UserRound className="h-4 w-4" />Personal recipes</button></div>{!(tab === "personal" && !user) && <div className="relative w-full sm:max-w-xs"><Search className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search recipes..." className="h-10 rounded-full pl-10" /></div>}</div>
-    {newFolderOpen && <form onSubmit={createFolder} className="mt-5 flex max-w-xl flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row"><Input autoFocus required value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} placeholder="Folder name" /><Button type="submit" className="rounded-full">Create folder</Button><Button type="button" variant="ghost" onClick={() => setNewFolderOpen(false)} className="rounded-full">Cancel</Button></form>}
-    {tab === "personal" && user && <div className="mt-8 flex gap-3 overflow-x-auto pb-1"><button onClick={() => setSelectedFolder("all")} className={`flex min-w-32 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm ${selectedFolder === "all" ? "border-primary bg-primary/20" : "bg-card"}`}><Folder className="h-4 w-4" />All recipes</button>{folders.filter((folder) => !folder.parentId || selectedFolder === folder.parentId).map((folder) => <button key={folder.id} title={`Created ${dateLabel(folder.createdAt)}`} onClick={() => setSelectedFolder(folder.id)} className={`flex min-w-32 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm ${selectedFolder === folder.id ? "border-primary bg-primary/20" : "bg-card"}`}><Folder className="h-4 w-4" />{folder.name}<span className="text-xs text-muted-foreground">{recipes.filter((recipe) => recipe.projectId === folder.id).length}</span></button>)}</div>}
-    {tab === "personal" && !user ? <div className="mx-auto mt-16 max-w-md rounded-3xl border bg-card p-10 text-center"><h2 className="text-2xl font-semibold">Save your recipes</h2><p className="mt-3 text-sm leading-6 text-muted-foreground">Sign in with Google to save, organize, and reuse your recipes anytime.</p><Button onClick={signInWithGoogle} className="mt-6 gap-2 rounded-full"><FcGoogle className="h-5 w-5" />Sign in with Google</Button></div> : <><div className="mt-10 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">{selectedFolder === "all" ? (tab === "public" ? "Public recipes" : "All recipes") : folders.find((folder) => folder.id === selectedFolder)?.name}</h2><p className="mt-1 text-sm text-muted-foreground">{visibleRecipes.length} {visibleRecipes.length === 1 ? "recipe" : "recipes"}</p></div><div className="flex items-center gap-2"><Select value={sortBy} onValueChange={(value) => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-10 w-36 rounded-full px-4 text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="updated">Last changed</SelectItem><SelectItem value="created">Date created</SelectItem><SelectItem value="visited">Last visited</SelectItem></SelectContent></Select><button onClick={() => setViewMode("grid")} className={`rounded-lg p-2 ${viewMode === "grid" ? "bg-accent text-black" : "text-muted-foreground"}`} aria-label="Grid view"><Grid2X2 className="h-4 w-4" /></button><button onClick={() => setViewMode("list")} className={`rounded-lg p-2 ${viewMode === "list" ? "bg-accent text-black" : "text-muted-foreground"}`} aria-label="List view"><List className="h-4 w-4" /></button></div></div>
-    <div className={`mt-5 ${viewMode === "grid" ? "grid gap-4 sm:grid-cols-2" : "divide-y rounded-2xl border bg-card"}`}>{visibleRecipes.map((recipe) => <button key={recipe.id} onClick={() => navigate(`/recipe/${recipe.id}`)} className={viewMode === "grid" ? "rounded-2xl border bg-card p-5 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-sm" : "flex w-full items-center justify-between gap-4 p-4 text-left transition hover:bg-accent hover:text-black"}><div className="min-w-0"><p className="truncate text-lg font-semibold">{recipe.name}</p><p className="mt-1 line-clamp-2 text-sm leading-6 text-muted-foreground">{recipe.description}</p><p className="mt-3 flex items-center gap-1 text-xs text-muted-foreground">{tab === "public" ? <Globe2 className="h-3.5 w-3.5" /> : recipe.projectId ? <Folder className="h-3.5 w-3.5" /> : <UserRound className="h-3.5 w-3.5" />}{tab === "public" ? "Public recipe" : folders.find((folder) => folder.id === recipe.projectId)?.name ?? "Personal"}</p></div><div className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground sm:flex"><Clock3 className="h-3.5 w-3.5" />{sortBy === "visited" ? dateLabel(recipe.lastVisitedAt) : sortBy === "created" ? dateLabel(recipe.createdAt) : dateLabel(recipe.updatedAt)}</div></button>)}</div>
-    {visibleRecipes.length === 0 && <div className="mt-5 rounded-2xl border border-dashed p-12 text-center text-sm text-muted-foreground">No {tab} recipes match that search.</div>}
-    </>}
-  </div></div>;
+  const promptRows = (items: Prompt[]) => <div className="divide-y divide-paper-200 border-y border-paper-200">{items.map((prompt) => <button key={prompt.id} onClick={() => navigate(`/prompt/${prompt.id}`)} className="flex w-full flex-col gap-2 py-4 text-left transition hover:bg-paper-50 sm:flex-row sm:items-center sm:justify-between sm:px-2"><span className="min-w-0"><span className="block truncate font-display text-[19px] leading-6 text-paper-900">{prompt.title}</span><span className="mt-1 block line-clamp-1 text-[11px] leading-4 text-paper-600">{prompt.description}</span><span className="mt-2 flex flex-wrap gap-1">{(prompt.theme || prompt.category) && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[9px] text-indigo-700">{prompt.theme || prompt.category}</span>}{(prompt.tags ?? []).map((tag) => <span key={tag} className="rounded-full bg-paper-100 px-2 py-0.5 font-mono text-[9px] text-paper-600">#{tag}</span>)}</span></span><span className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 text-[10px] text-paper-500"><span>{prompt.modelType?.join(", ") || "Any model"}</span><span className="inline-flex items-center gap-1">{prompt.isPublic ? <Globe2 className="h-3 w-3"/> : <LockKeyhole className="h-3 w-3"/>}{prompt.isPublic ? "Public" : "Private"}</span><span>Created {date(prompt.createdAt)}</span><span>Edited {date(prompt.updatedAt)}</span></span></button>)}</div>;
+
+  if (!user) return <main className="min-h-screen bg-paper-50 px-5 py-16 text-paper-900"><div className="mx-auto max-w-[1080px]"><p className="font-mono text-[9px] uppercase tracking-[.2em] text-paper-400">My Workspace</p><h1 className="mt-2 font-display text-5xl">My Library</h1><p className="mt-3 text-[13px] text-paper-600">Sign in to organize your prompts and projects.</p><Button onClick={signInWithGoogle} className="mt-6 rounded-md bg-indigo-600 text-white hover:bg-indigo-700">Sign in with Google</Button></div></main>;
+
+  return <main className="min-h-screen bg-paper-50 px-5 pb-16 pt-9 text-paper-900 sm:px-7 lg:px-[25px] lg:pt-10">
+    <div className="mx-auto max-w-[1080px]">
+      <header className="border-b border-paper-200 pb-7 sm:pb-8"><p className="font-mono text-[9px] font-medium uppercase tracking-[.2em] text-paper-400">My Workspace</p><h1 className="mt-2 font-display text-[48px] leading-none tracking-[-.03em] sm:text-[58px]">My Library</h1><p className="mt-3 max-w-[445px] text-[13px] leading-[1.55] text-paper-600">Your prompts, gathered around the projects you work on.</p></header>
+
+      <section className="mt-6 sm:mt-7"><div className="mb-3 flex flex-wrap items-baseline justify-between gap-3"><div className="flex items-baseline gap-2.5"><h2 className="font-display text-[24px] leading-none">Projects</h2><span className="font-mono text-[10px] text-paper-400">{projects.length}</span></div><div className="flex items-center gap-2"><button onClick={() => setShowProjects(!showProjects)} className="px-2 py-2 text-[10px] text-indigo-600 transition hover:text-indigo-800">{showProjects ? "Show less" : "View all projects"}</button><Button onClick={() => setShowProjectForm(!showProjectForm)} className="h-8 gap-1.5 rounded-md bg-indigo-600 px-3 text-[10px] text-white hover:bg-indigo-700"><FolderPlus className="h-3.5 w-3.5"/>New Project</Button></div></div>
+        {showProjectForm && <form className="mb-3 flex flex-wrap gap-2 rounded-md border border-paper-200 bg-paper-surface p-3" onSubmit={(event) => { event.preventDefault(); void createProject(); }}><Input autoFocus aria-label="New project name" value={newProject} onChange={(event) => setNewProject(event.target.value)} placeholder="Name your project" className="h-8 max-w-xs rounded-md border-paper-200 bg-paper-50 text-xs"/><Button type="submit" disabled={!newProject.trim()} className="h-8 rounded-md bg-indigo-600 px-3 text-xs text-white hover:bg-indigo-700">Create project</Button><button type="button" aria-label="Cancel" onClick={() => setShowProjectForm(false)} className="flex h-8 w-8 items-center justify-center rounded-md text-paper-500 hover:bg-paper-100"><X className="h-4 w-4"/></button></form>}
+        {projectCards.length ? <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{projectCards.map((project) => { const count = prompts.filter((prompt) => prompt.projectId === project.id).length; const active = selectedProject === project.id; return <button key={project.id} aria-pressed={active} onClick={() => setParams(active ? {} : { project: project.id })} className={`group flex min-h-[68px] items-center gap-3 rounded-md border px-3 py-2.5 text-left transition ${active ? "border-indigo-600 bg-indigo-100 ring-2 ring-indigo-500" : "border-paper-200 bg-paper-50 hover:border-paper-300 hover:bg-paper-surface"}`}><span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${active ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-paper-200 bg-paper-surface text-indigo-600"}`}><Folder className="h-3.5 w-3.5" strokeWidth={1.4}/></span><span className="min-w-0 flex-1"><span className={`block truncate font-display text-[16px] leading-5 ${active ? "text-indigo-900" : "text-paper-900"}`}>{project.name}</span><span className="mt-1 block text-[9px] text-paper-500">{count} prompts · Updated {date(project.updatedAt)}</span></span><ArrowUpRight className="h-3.5 w-3.5 text-paper-400 transition group-hover:text-indigo-600"/></button>; })}</div> : <div className="rounded-md border border-dashed border-paper-200 p-5 text-[11px] text-paper-500">Your projects will appear here. Create one to group related prompts.</div>}
+      </section>
+
+      <section className="mt-7 sm:mt-8"><div className="flex flex-wrap items-end justify-between gap-3 border-b border-paper-200 pb-3"><div><div className="flex items-baseline gap-2.5"><h2 className="font-display text-[24px] leading-none">Your prompts</h2><span className="text-[10px] text-paper-400">Showing {filtered.length} prompts</span></div><p className="mt-1.5 text-[10px] text-paper-500">Search and manage prompts in your library.</p></div><div className="flex flex-wrap items-center gap-2"><label className="flex h-8 w-full items-center gap-2 rounded-md border border-paper-200 bg-paper-surface px-2.5 text-paper-400 sm:w-56"><Search className="h-3.5 w-3.5"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search your library" className="w-full bg-transparent text-[10px] text-paper-800 outline-none placeholder:text-paper-400"/></label><Button onClick={() => navigate("/create")} className="h-8 gap-1.5 rounded-md bg-indigo-600 px-3 text-[10px] text-white hover:bg-indigo-700"><Plus className="h-3.5 w-3.5"/>New Prompt</Button></div></div>
+        {projectPrompts.length > 0 && <section className="mt-4"><h3 className="mb-2 font-display text-[19px]">In projects</h3>{promptRows(projectPrompts)}</section>}
+        {uncategorized.length > 0 && <section className="mt-7"><div className="mb-2 flex items-baseline justify-between"><h3 className="font-display text-[22px]">Uncategorized</h3><span className="font-mono text-[9px] text-paper-400">{uncategorized.length} prompts</span></div>{promptRows(uncategorized)}</section>}
+        {!filtered.length && <div className="mt-4 rounded-md border border-dashed border-paper-200 px-6 py-12 text-center"><h3 className="font-display text-[20px]">{search ? "No prompts found" : "Your prompt library is ready"}</h3><p className="mt-2 text-[11px] text-paper-500">{search ? "Try a different search." : "Create a prompt to see it here."}</p></div>}
+      </section>
+    </div>
+  </main>;
 }

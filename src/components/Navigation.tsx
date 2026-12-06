@@ -1,128 +1,41 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Compass, Library, LogOut, Search, UserCircle, Mail, Plus } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { Button } from "@/components/ui/button";
-import { PlusIcon } from "@heroicons/react/24/outline";
-import { FcGoogle } from "react-icons/fc";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { SearchModal } from "@/components/SearchModal";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export default function Navigation() {
   const { user, logout, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
-
-  const handleLogout = async () => {
-    try {
-      await logout();
-      navigate("/");
-    } catch (error) {
-      console.error("Failed to log out:", error);
-    }
-  };
-
-  const handleLogin = async () => {
-    try {
-      await signInWithGoogle();
-    } catch (error) {
-      console.error("Failed to log in:", error);
-    }
-  };
-
-  return (
-    <>
-      <nav className="sticky top-0 z-50 w-full border-b bg-background/90 backdrop-blur">
-        <div className="container flex h-16 items-center px-4">
-          {/* Left section with logo */}
-          <div className="flex items-center">
-            <Link to="/" className="flex items-center gap-2.5">
-              <img src="/logo-nav.svg" alt="Prompt Lab" className="h-9 w-9 rounded-xl" />
-              <span className="hidden text-base font-semibold sm:inline">Prompt Lab</span>
-            </Link>
-            <Link to="/library" className="ml-5 text-sm font-medium text-muted-foreground transition hover:text-foreground">Browse recipes</Link>
-          </div>
-
-          {/* Center section with navigation */}
-          <div className="flex flex-1 justify-center px-3">
-          </div>
-
-          {/* Right section */}
-          <div className="flex items-center gap-2">
-            {user && (
-              <Button
-                onClick={() => navigate("/create")}
-                className="flex gap-2 items-center"
-              >
-                <PlusIcon className="w-4 h-4" />
-                Create Prompt
-              </Button>
-            )}
-            {user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    className="relative w-8 h-8 rounded-full"
-                  >
-                    <div className="relative">
-                      {user.email === "cuitlazotlac@gmail.com" && (
-                        <span className="absolute -top-3 left-1/2 text-sm transform -translate-x-1/2">
-                          👑
-                        </span>
-                      )}
-                      <Avatar className="w-8 h-8">
-                        <AvatarImage
-                          src={user.photoURL || undefined}
-                          alt={user.displayName || ""}
-                        />
-                        <AvatarFallback>
-                          {user.displayName?.[0]?.toUpperCase() || "U"}
-                        </AvatarFallback>
-                      </Avatar>
-                    </div>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <div className="flex gap-2 justify-start items-center p-2">
-                    <div className="flex flex-col space-y-1 leading-none">
-                      {user.displayName && (
-                        <p className="font-medium">{user.displayName}</p>
-                      )}
-                      {user.email && (
-                        <p className="w-[200px] truncate text-sm text-muted-foreground">
-                          {user.email}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => navigate("/profile")}>
-                    Profile
-                  </DropdownMenuItem>
-                  {user.role === 'admin' && (
-                    <DropdownMenuItem onClick={() => navigate("/admin")}>
-                      Admin Dashboard
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={handleLogout}>
-                    Log out
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Button onClick={handleLogin} variant="default" className="flex gap-2 rounded-full">
-                Sign in with <FcGoogle className="w-4 h-4" />
-              </Button>
-            )}
-          </div>
-        </div>
-      </nav>
-
-    </>
-  );
+  const location = useLocation();
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setSearchOpen(true); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const nav = [{ href: "/", label: "Community", icon: Compass }, { href: "/library", label: "My Library", icon: Library }];
+  const userMenu = user ? <details className="relative"><summary className="flex cursor-pointer list-none items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Avatar className="h-8 w-8 border border-border"><AvatarImage src={user.photoURL || undefined} alt={user.displayName || ""}/><AvatarFallback className="bg-indigo-100 text-indigo-800">{user.displayName?.[0]?.toUpperCase() || "U"}</AvatarFallback></Avatar></summary><div className="absolute right-0 z-50 mt-2 w-52 rounded-md border bg-popover p-2 shadow-sm"><p className="truncate px-2 py-1 text-sm font-medium">{user.displayName || user.email}</p><button className="w-full rounded px-2 py-2 text-left text-sm hover:bg-secondary" onClick={() => navigate("/profile")}><UserCircle className="mr-2 inline h-4 w-4"/>Profile</button><button className="w-full rounded px-2 py-2 text-left text-sm hover:bg-secondary" onClick={() => void logout()}><LogOut className="mr-2 inline h-4 w-4"/>Log out</button></div></details> : <button aria-label="Sign in" title="Sign in" onClick={() => void signInWithGoogle()} className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-indigo-800 transition hover:bg-indigo-200"><UserCircle className="h-4 w-4"/></button>;
+  return <>
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[200px] flex-col border-r border-paper-200 bg-paper-50 px-[15px] py-5 sm:flex">
+      <Link to="/" aria-label="Prompt Lab home" className="flex items-center gap-2.5 px-2"><img src="/logo-nav.svg" alt="Prompt Lab" className="h-[35px] w-[35px] rounded-lg"/></Link>
+      <div className="mt-10 px-2 text-[10px] font-medium uppercase tracking-[.16em] text-paper-400">Discover</div>
+      <nav aria-label="Discover" className="mt-2">{nav.slice(0, 1).map(({ href, label, icon: Icon }) => <Link key={href} to={href} aria-current={location.pathname === href ? "page" : undefined} className={`flex h-9 items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors ${location.pathname === href ? "bg-indigo-100 font-medium text-indigo-600" : "text-paper-600 hover:bg-paper-100"}`}><Icon className="h-[15px] w-[15px]" strokeWidth={1.7}/>{label}</Link>)}</nav>
+      <div className="mt-6 px-2 text-[10px] font-medium uppercase tracking-[.16em] text-paper-400">Workspace</div>
+      <nav aria-label="Workspace" className="mt-2">{nav.slice(1).map(({ href, label, icon: Icon }) => <Link key={href} to={href} aria-current={location.pathname === href ? "page" : undefined} className={`flex h-9 items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors ${location.pathname === href ? "bg-indigo-100 font-medium text-indigo-600" : "text-paper-600 hover:bg-paper-100"}`}><Icon className="h-[15px] w-[15px]" strokeWidth={1.7}/>{label}</Link>)}</nav>
+      <div className="mt-auto border-t border-paper-200 pt-3"><div className="flex items-center justify-between text-[11px] text-paper-400"><span>Prompt Lab · 2025</span><div className="flex items-center gap-3"><a href="mailto:promptlabapp@gmail.com" aria-label="Email Prompt Lab" className="hover:text-indigo-600"><Mail className="h-3.5 w-3.5"/></a><a href="https://x.com/PromptLab00" aria-label="Prompt Lab on X" className="text-[13px] hover:text-indigo-600">𝕏</a></div></div></div>
+    </aside>
+    <header className="sticky top-0 z-30 border-b border-paper-200 bg-paper-50 sm:ml-[200px]">
+      <div className="mx-auto flex h-[62px] max-w-[1080px] items-center gap-4 px-4 sm:px-6 lg:px-[25px]">
+        <button onClick={() => setSearchOpen(true)} className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-paper-200 bg-paper-surface px-3 text-left text-xs text-paper-400 shadow-[0_1px_2px_rgba(37,36,32,.03)] transition hover:border-paper-300 sm:mx-auto sm:max-w-[510px]">
+          <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7}/><span className="truncate">Search projects, your prompts, and community...</span><span className="ml-auto border-l border-paper-200 pl-2 text-[9px] uppercase tracking-wide">All</span><kbd className="hidden rounded border border-paper-100 px-1 text-[9px] sm:inline">⌘K</kbd>
+        </button><button onClick={() => navigate("/create")} className="flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 text-[10px] font-medium text-white transition hover:bg-indigo-700 sm:px-3 sm:text-xs"><Plus className="h-3.5 w-3.5"/><span className="hidden sm:inline">Save Prompt</span><span className="sm:hidden">Save</span></button><div>{userMenu}</div>
+      </div>
+      <nav aria-label="Mobile navigation" className="flex gap-1 border-t border-paper-200 px-3 py-1 sm:hidden">{nav.map(({ href, label, icon: Icon }) => <Link key={href} to={href} className={`flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1.5 text-xs ${location.pathname === href ? "bg-indigo-100 text-indigo-600" : "text-muted-foreground"}`}><Icon className="h-3.5 w-3.5"/>{label}</Link>)}</nav>
+    </header>
+    <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)}/>
+  </>;
 }
