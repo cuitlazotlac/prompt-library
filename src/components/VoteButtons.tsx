@@ -190,14 +190,14 @@ export function VoteButtons({
       <div className={cn(
         "flex items-center",
         layout === 'vertical' ? "flex-col" : "flex-row",
-        "border rounded-lg overflow-hidden"
+        "overflow-hidden rounded-md border border-paper-200 bg-paper-surface"
       )}>
         <Button
           variant="ghost"
           size={buttonSize}
           className={cn(
-            "hover:bg-green-100 hover:text-green-600",
-            vote === 'up' && "text-green-600 bg-green-50",
+          "text-paper-500 hover:bg-indigo-50 hover:text-indigo-700",
+            vote === 'up' && "bg-indigo-100 text-indigo-700",
             size === 'sm' && "h-8 w-8",
             layout === 'horizontal' && "border-r",
             "rounded-none"
@@ -211,10 +211,9 @@ export function VoteButtons({
           )}
         </Button>
         <span className={cn(
-          "font-medium tabular-nums px-3",
+          "flex min-w-9 items-center justify-center border-paper-200 bg-paper-surface px-2 font-brand font-medium tabular-nums text-paper-800",
           scoreSize,
           layout === 'horizontal' ? "border-r" : "border-y",
-          "bg-background"
         )}>
           {score}
         </span>
@@ -222,8 +221,8 @@ export function VoteButtons({
           variant="ghost"
           size={buttonSize}
           className={cn(
-            "hover:bg-red-100 hover:text-red-600",
-            vote === 'down' && "text-red-600 bg-red-50",
+          "text-paper-500 hover:bg-red-50 hover:text-red-600",
+          vote === 'down' && "bg-red-50 text-red-600",
             size === 'sm' && "h-8 w-8",
             "rounded-none"
           )}
@@ -239,4 +238,4 @@ export function VoteButtons({
       <LoginDialog open={isLoginDialogOpen} onOpenChange={setIsLoginDialogOpen} />
     </>
   );
-} 
+}

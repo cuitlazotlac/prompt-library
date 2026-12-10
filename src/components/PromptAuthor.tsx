@@ -28,7 +28,7 @@ export function PromptAuthor({ authorId, fallbackName, fallbackAvatar }: PromptA
   const content = <span className="inline-flex min-w-0 items-center gap-2 align-middle">
     <Avatar className="h-6 w-6 shrink-0 border border-paper-200">
       <AvatarImage src={avatar} alt="" />
-      <AvatarFallback className="bg-paper-100 text-[9px] text-paper-600">{initials}</AvatarFallback>
+      <AvatarFallback className="bg-paper-100 text-xs text-paper-600">{initials}</AvatarFallback>
     </Avatar>
     <span className="min-w-0 truncate">{name}</span>
     {author?.identityType === 'x' && author.xUsername && <span className="shrink-0 text-paper-500">@{author.xUsername}</span>}

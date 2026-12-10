@@ -10,6 +10,18 @@ export const supabase = supabaseUrl && supabaseAnonKey
   ? createClient(supabaseUrl, supabaseAnonKey)
   : null;
 
+// Storage uses Firebase ID tokens directly through Supabase Third-Party Auth.
+// Keep it on a separate client: the legacy Supabase session helper below still
+// uses the standard Supabase Auth flow for the older image feature.
+export const supabasePreviewStorage = supabaseUrl && supabaseAnonKey
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      accessToken: async () => {
+        const user = auth?.currentUser;
+        return user ? user.getIdToken() : null;
+      },
+    })
+  : null;
+
 // Function to get Supabase session using Firebase token
 export async function getSupabaseSession() {
   try {

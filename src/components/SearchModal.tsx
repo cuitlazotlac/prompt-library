@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { collection, query, orderBy, getDocs, where } from 'firebase/firestore';
+import { collection, query, getDocs, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Prompt } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
@@ -22,27 +22,22 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   const { data: prompts } = useQuery({
-    queryKey: ['prompts'],
+    // Keep this separate from the Home feed cache: both previously used
+    // ['prompts'] even though their query functions return different data.
+    queryKey: ['prompt-search', user?.uid ?? 'signed-out'],
     queryFn: async () => {
       if (!db) return { prompts: [] as Prompt[], projects: [] as { id: string; name: string }[] };
-      const queries = [getDocs(query(collection(db, 'prompts'), where('isPublic', '==', true), orderBy('createdAt', 'desc'))), ...(user ? [getDocs(query(collection(db, 'prompts'), where('authorId', '==', user.uid)))] : []), ...(user ? [getDocs(collection(db, 'users', user.uid, 'projects'))] : [])];
+      const queries = [getDocs(query(collection(db, 'prompts'), where('isPublic', '==', true))), ...(user ? [getDocs(query(collection(db, 'prompts'), where('authorId', '==', user.uid)))] : []), ...(user ? [getDocs(collection(db, 'users', user.uid, 'projects'))] : [])];
       const [publicSnap, ownSnap, projectSnap] = await Promise.all(queries);
-      const prompts = [...publicSnap.docs, ...(ownSnap?.docs ?? [])].filter((doc, index, list) => doc.data().isDraft !== true && list.findIndex((other) => other.id === doc.id) === index).map((doc) => ({ id: doc.id, ...doc.data() } as Prompt));
+      const prompts = [...publicSnap.docs, ...(ownSnap?.docs ?? [])].filter((doc, index, list) => doc.data().isDraft !== true && list.findIndex((other) => other.id === doc.id) === index).map((doc) => ({ id: doc.id, ...doc.data(), tags: Array.isArray(doc.data().tags) ? doc.data().tags : [] } as Prompt));
       return { prompts, projects: (projectSnap?.docs ?? []).map((doc) => ({ id: doc.id, name: String(doc.data().name ?? 'Project') })) };
-    }, enabled: isOpen
+    }, enabled: isOpen, staleTime: 0
   });
 
-  const filteredPrompts = prompts?.prompts.filter(prompt => {
-    if (!searchQuery) return false;
-    return (
-      prompt.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      prompt.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      prompt.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      prompt.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      prompt.tags?.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()))
-    );
-  }).slice(0, 10);
-  const filteredProjects = prompts?.projects.filter((project) => project.name.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5);
+  const terms = searchQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  const searchableText = (prompt: Prompt) => [prompt.title, prompt.description, prompt.content, prompt.theme, prompt.category, prompt.authorName, ...(prompt.tags ?? []), ...(prompt.modelType ?? [])].map((value) => String(value ?? '')).join(' ').toLocaleLowerCase();
+  const filteredPrompts = prompts?.prompts.filter((prompt) => terms.length > 0 && terms.every((term) => searchableText(prompt).includes(term))).slice(0, 10);
+  const filteredProjects = prompts?.projects.filter((project) => terms.length > 0 && terms.every((term) => project.name.toLocaleLowerCase().includes(term))).slice(0, 5);
 
   const handleSelect = (promptId: string) => {
     navigate(`/prompt/${promptId}`);
@@ -98,7 +93,7 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
                   <div className="flex flex-col gap-1">
                     {/* First row: Model icon and title */}
                     <div className="flex items-center gap-2">
-                      <ModelIcon model={prompt.modelType[0]} className="w-4 h-4" />
+                      <ModelIcon model={prompt.modelType?.[0] ?? 'All AI Models'} className="w-4 h-4" />
                       <div className="font-medium truncate">{prompt.title}</div><span className="text-xs text-muted-foreground">{prompt.authorId === user?.uid ? 'Your prompt' : 'Community prompt'}</span>
                     </div>
                     {/* Second row: Description */}
@@ -108,7 +103,7 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
                     {/* Third row: Category and tags */}
                     <div className="flex items-center gap-2 text-xs">
                       <Badge variant="secondary" className="rounded-full">
-                        {prompt.category}
+                        {prompt.theme || prompt.category || 'General'}
                       </Badge>
                       {prompt.tags?.slice(0, 3).map((tag) => (
                         <Badge 

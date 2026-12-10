@@ -19,7 +19,7 @@ export function SearchBar({ searchQuery, onSearchChange }: SearchBarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { data: prompts } = useQuery({
-    queryKey: ['prompts'],
+    queryKey: ['search-bar-prompts'],
     queryFn: async () => {
       const q = query(collection(db, 'prompts'), orderBy('createdAt', 'desc'));
       const querySnapshot = await getDocs(q);
@@ -32,8 +32,8 @@ export function SearchBar({ searchQuery, onSearchChange }: SearchBarProps) {
 
   const filteredPrompts = prompts?.filter(prompt => {
     if (!searchQuery) return false;
-    return prompt.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-           prompt.description.toLowerCase().includes(searchQuery.toLowerCase());
+    const text = [prompt.title, prompt.description, prompt.content, prompt.theme, prompt.category, ...(prompt.tags ?? [])].map((value) => String(value ?? '')).join(' ').toLocaleLowerCase();
+    return searchQuery.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean).every((term) => text.includes(term));
   }).slice(0, 5); // Limit to 5 results
 
   useEffect(() => {

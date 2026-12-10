@@ -18,16 +18,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { AnonymousPostingHint } from '@/components/AnonymousPostingHint';
 import '@/styles/model-colors.css';
 import { AdUnit } from '@/components/AdUnit';
 import { ImageUpload } from '@/components/ImageUpload';
 import { isFeatureEnabled } from '@/lib/posthog';
 import { ThemeTagsField } from '@/components/ThemeTagsField';
 import { VisualPreviewUpload } from '@/components/VisualPreviewUpload';
-import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
+import { deletePromptPreviewFiles, preparePreviewVisibilityChange } from '@/lib/visualPreviews';
 import { PromptVisualPreview } from '@/types';
 
-const categories = ['Writing', 'Coding', 'Analysis', 'Creative', 'Business', 'Image Generation', 'Other'];
 const modelTypes = [
   'All AI Models',
   'ChatGPT',
@@ -43,7 +43,6 @@ interface CreatePromptFormData {
   title: string;
   description: string;
   content: string;
-  category: string;
   modelType: string[];
   tags: string[];
   theme: string;
@@ -55,7 +54,7 @@ interface CreatePromptFormData {
 
 export function CreatePrompt() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { data: projects = [] } = useQuery({ queryKey: ['projects', user?.uid], enabled: !!user && !!db, queryFn: async () => { const snapshot = await getDocs(query(collection(db!, 'users', user!.uid, 'projects'), orderBy('updatedAt', 'desc'))); return snapshot.docs.map((item) => ({ id: item.id, name: String(item.data().name ?? 'Project') })); } });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [draftPromptId, setDraftPromptId] = useState<string>();
@@ -63,11 +62,12 @@ export function CreatePrompt() {
   const draftPromiseRef = useRef<Promise<string> | null>(null);
   const submittedRef = useRef(false);
   const [visualPreviews, setVisualPreviews] = useState<PromptVisualPreview[]>([]);
+  const [isPreviewUploading, setIsPreviewUploading] = useState(false);
+  const [isVisibilityUpdating, setIsVisibilityUpdating] = useState(false);
   const [formData, setFormData] = useState<CreatePromptFormData>({
     title: '',
     description: '',
     content: '',
-    category: '',
     modelType: [],
     tags: [],
     theme: '',
@@ -125,14 +125,13 @@ export function CreatePrompt() {
     })();
   }, []);
 
-  if (!user) {
-    navigate('/');
-    return null;
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (!formData.theme) {
+      toast.error('Choose a category before saving your prompt.');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
@@ -141,7 +140,7 @@ export function CreatePrompt() {
         title: formData.title,
         description: formData.description,
         content: formData.content,
-        category: formData.category,
+        category: formData.theme,
         modelType: formData.modelType,
         tags: formData.tags,
         theme: formData.theme,
@@ -170,16 +169,64 @@ export function CreatePrompt() {
     }
   };
 
+  const handleVisibilityChange = async (isPublic: boolean) => {
+    if (isPublic === formData.isPublic || isVisibilityUpdating || isPreviewUploading) return;
+    if (visualPreviews.length === 0) {
+      setFormData((current) => ({ ...current, isPublic, isAnonymous: isPublic ? current.isAnonymous : false }));
+      return;
+    }
+    setIsVisibilityUpdating(true);
+    try {
+      if (!user || !db) throw new Error('Prompt storage is not configured.');
+      const targetPromptId = draftPromptId || await ensureDraftPromptId();
+      const migration = await preparePreviewVisibilityChange(visualPreviews, user.uid, isPublic);
+      try {
+        await updateDoc(doc(db, 'prompts', targetPromptId), { visualPreviews: migration.previews, updatedAt: new Date() });
+      } catch (error) {
+        await migration.rollbackNew().catch(() => undefined);
+        throw error;
+      }
+      try {
+        await migration.cleanupOld();
+      } catch (error) {
+        await updateDoc(doc(db, 'prompts', targetPromptId), { visualPreviews, updatedAt: new Date() }).catch(() => undefined);
+        await migration.rollbackNew().catch(() => undefined);
+        throw error;
+      }
+      setVisualPreviews(migration.previews);
+      setFormData((current) => ({ ...current, isPublic, isAnonymous: isPublic ? current.isAnonymous : false }));
+    } catch (error) {
+      console.error('Could not update preview visibility:', error);
+      toast.error(error instanceof Error ? error.message : 'Could not change prompt visibility.');
+    } finally {
+      setIsVisibilityUpdating(false);
+    }
+  };
+
+  if (authLoading) {
+    return <div className="mx-auto max-w-2xl px-5 py-16 text-center text-sm text-paper-500">Checking your sign-in…</div>;
+  }
+
+  if (!user) {
+    return <div className="mx-auto max-w-2xl px-5 py-16">
+      <section className="rounded-md border border-paper-200 bg-paper-surface p-8 text-center">
+        <h1 className="font-display text-2xl text-paper-900">Sign in to save a prompt</h1>
+        <p className="mt-2 text-sm text-paper-500">Your account keeps your prompts and visual previews in your library.</p>
+        <Button type="button" className="mt-5 bg-indigo-600 text-white hover:bg-indigo-700" onClick={() => navigate('/login', { state: { from: '/create' } })}>Continue to sign in</Button>
+      </section>
+    </div>;
+  }
+
   return (
-    <div className="container py-8 max-w-2xl">
-      <h1 className="mb-8 text-3xl font-bold">Create New Prompt</h1>
+    <div className="container mx-auto max-w-3xl px-5 py-9 font-brand">
+      <h1 className="mb-8 font-display text-4xl leading-tight text-paper-900">Create New Prompt</h1>
 
       {/* Ad Banner */}
       {/* <div className="mb-8">
         <AdUnit type="banner" />
       </div> */}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-6 font-brand">
         <div className="space-y-2">
           <div className="flex justify-between items-baseline">
             <Label htmlFor="title">Title</Label>
@@ -222,28 +269,6 @@ export function CreatePrompt() {
 
         <div className="space-y-2">
           <div className="flex justify-between items-baseline">
-            <Label htmlFor="category">Category</Label>
-            <span className="text-sm text-muted-foreground">(Required)</span>
-          </div>
-          <Select
-            value={formData.category}
-            onValueChange={(value) => setFormData({ ...formData, category: value })}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Select a category" />
-            </SelectTrigger>
-            <SelectContent>
-              {categories.map((category) => (
-                <SelectItem key={category} value={category}>
-                  {category}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-2">
-          <div className="flex justify-between items-baseline">
             <Label>Preferred AI Models</Label>
             <span className="text-sm text-muted-foreground">(Optional)</span>
           </div>
@@ -274,9 +299,11 @@ export function CreatePrompt() {
           </div>
         </div>
 
-        <ThemeTagsField theme={formData.theme} tags={formData.tags} onThemeChange={(theme) => setFormData({ ...formData, theme, category: theme })} onTagsChange={(tags) => setFormData({ ...formData, tags })} />
-        <div className="space-y-2"><Label htmlFor="project">Project</Label><select id="project" value={formData.projectId} onChange={(event) => setFormData({ ...formData, projectId: event.target.value })} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Uncategorized</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div>
-        <div className="space-y-2"><Label htmlFor="visibility">Visibility</Label><select id="visibility" value={formData.isPublic ? "public" : "private"} onChange={(event) => setFormData({ ...formData, isPublic: event.target.value === "public" })} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="private">Private — only you</option><option value="public">Public — share with Community</option></select></div>
+        <ThemeTagsField theme={formData.theme} tags={formData.tags} onThemeChange={(theme) => setFormData((current) => ({ ...current, theme }))} onTagsChange={(tags) => setFormData((current) => ({ ...current, tags }))} />
+        <div className="space-y-2"><Label htmlFor="project" className="font-brand text-paper-800">Project <span className="font-normal text-paper-400">(Optional)</span></Label><Select value={formData.projectId || "__none"} onValueChange={(value) => setFormData((current) => ({ ...current, projectId: value === "__none" ? "" : value }))}><SelectTrigger id="project" className="border-paper-200 bg-paper-surface font-brand text-paper-800 focus:ring-indigo-500"><SelectValue placeholder="Choose a project" /></SelectTrigger><SelectContent className="max-h-80 border-paper-200 bg-paper-surface font-brand text-paper-800 shadow-lg"><SelectItem value="__none" className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">Uncategorized</SelectItem>{projects.map((project) => <SelectItem key={project.id} value={project.id} className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">{project.name}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-2"><div className="flex items-baseline justify-between"><Label htmlFor="visibility" className="font-brand text-paper-800">Visibility</Label><span className="text-xs text-paper-400">(Required)</span></div><Select value={formData.isPublic ? "public" : "private"} onValueChange={(value) => void handleVisibilityChange(value === "public")} required disabled={isPreviewUploading || isVisibilityUpdating}><SelectTrigger id="visibility" aria-label="Visibility (required)" className="border-paper-200 bg-paper-surface font-brand text-paper-800 focus:ring-indigo-500 disabled:opacity-60"><SelectValue /></SelectTrigger><SelectContent className="border-paper-200 bg-paper-surface font-brand text-paper-800 shadow-lg"><SelectItem value="public" className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">Public: Shared with the community</SelectItem><SelectItem value="private" className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">Private: Visible only to you</SelectItem></SelectContent></Select>{isVisibilityUpdating && <p className="text-xs text-paper-500">Updating preview access…</p>}</div>
+
+        {formData.isPublic && <div className="flex items-center gap-2 font-brand"><input type="checkbox" id="anonymous" checked={formData.isAnonymous} onChange={(event) => setFormData((current) => ({ ...current, isAnonymous: event.target.checked }))} className="h-4 w-4 rounded border-paper-300 accent-indigo-600"/><Label htmlFor="anonymous" className="font-brand text-paper-700">Post anonymously</Label><AnonymousPostingHint /></div>}
 
         {isFeatureEnabled('enable-image-upload') && (
           <div className="space-y-2">
@@ -288,18 +315,7 @@ export function CreatePrompt() {
           </div>
         )}
 
-        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={draftPromptId} onEnsurePromptId={ensureDraftPromptId} />
-
-        <div className="flex items-center space-x-2">
-          <input
-            type="checkbox"
-            id="anonymous"
-            checked={formData.isAnonymous}
-            onChange={(e) => setFormData({ ...formData, isAnonymous: e.target.checked })}
-            className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-          />
-          <Label htmlFor="anonymous">Post anonymously</Label>
-        </div>
+        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={draftPromptId} onEnsurePromptId={ensureDraftPromptId} isPublic={formData.isPublic} onBusyChange={setIsPreviewUploading} disabled={isVisibilityUpdating} />
 
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Creating...' : 'Create Prompt'}

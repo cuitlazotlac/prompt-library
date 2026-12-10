@@ -13,13 +13,16 @@ interface VisualPreviewUploadProps {
   onEnsurePromptId?: () => Promise<string>;
   previews: PromptVisualPreview[];
   onChange: (previews: PromptVisualPreview[]) => void;
+  isPublic?: boolean;
+  onBusyChange?: (busy: boolean) => void;
+  disabled?: boolean;
 }
 
 function reorder(previews: PromptVisualPreview[]): PromptVisualPreview[] {
   return previews.map((preview, index) => ({ ...preview, order: index, isPrimary: index === 0 }));
 }
 
-export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onChange }: VisualPreviewUploadProps) {
+export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onChange, isPublic = true, onBusyChange, disabled = false }: VisualPreviewUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [resolvedPromptId, setResolvedPromptId] = useState(promptId);
   const [isDragging, setIsDragging] = useState(false);
@@ -36,6 +39,7 @@ export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onCh
   };
 
   const handleFiles = async (selected: FileList | File[]) => {
+    if (disabled) return;
     const files = Array.from(selected);
     if (!files.length) return;
     let remaining = [...previews].sort((a, b) => a.order - b.order);
@@ -56,6 +60,7 @@ export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onCh
       return;
     }
     setIsUploading(true);
+    onBusyChange?.(true);
     setProgress(0);
     let targetPromptId = resolvedPromptId;
     try {
@@ -65,7 +70,7 @@ export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onCh
       for (let index = 0; index < files.length; index += 1) {
         const file = files[index];
         setActiveFile(file.name);
-        const media = await uploadPromptPreview(file, auth.currentUser.uid, targetPromptId, remaining.length, (fileProgress) => {
+        const media = await uploadPromptPreview(file, auth.currentUser.uid, targetPromptId, remaining.length, isPublic, (fileProgress) => {
           setProgress(Math.round(((index + fileProgress / 100) / files.length) * 100));
         });
         const next = reorder([...remaining, media]);
@@ -73,7 +78,7 @@ export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onCh
           await persist(targetPromptId, next);
           remaining = next;
         } catch (error) {
-          await deletePromptPreview(media.storagePath).catch(() => undefined);
+          await deletePromptPreview(media).catch(() => undefined);
           throw error;
         }
       }
@@ -83,6 +88,7 @@ export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onCh
       toast.error(error instanceof Error ? error.message : 'Visual preview upload failed. Try again.');
     } finally {
       setIsUploading(false);
+      onBusyChange?.(false);
       setProgress(0);
       setActiveFile('');
       if (inputRef.current) inputRef.current.value = '';
@@ -120,18 +126,18 @@ export function VisualPreviewUpload({ promptId, onEnsurePromptId, previews, onCh
     void handleFiles(event.dataTransfer.files);
   };
 
-  return <section aria-labelledby="visual-preview-title" className="space-y-3 rounded-md border border-paper-200 bg-paper-50 p-4">
-    <div><h3 id="visual-preview-title" className="font-display text-xl text-paper-900">Visual Preview <span className="font-sans text-xs text-paper-400">(Optional)</span></h3><p className="mt-1 text-xs text-paper-500">Show the community what this prompt can create.</p></div>
+  return <section aria-labelledby="visual-preview-title" className="space-y-3 rounded-md border border-paper-200 bg-paper-50 p-4 font-brand">
+    <div className="font-brand"><h3 id="visual-preview-title" className="font-display text-xl text-paper-900">Visual Preview <span className="font-brand text-xs text-paper-400">(Optional)</span></h3><p className="mt-1 text-xs text-paper-500">Show the community what this prompt can create.</p></div>
     <input ref={inputRef} type="file" multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,image/jpeg,image/png,image/webp,video/mp4,video/webm" className="sr-only" onChange={(event) => { if (event.currentTarget.files) void handleFiles(event.currentTarget.files); }} />
     {previews.length > 0 && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{[...previews].sort((a, b) => a.order - b.order).map((media, index) => <div key={media.id} className={`overflow-hidden rounded-md border bg-paper-surface ${media.isPrimary ? 'border-indigo-300' : 'border-paper-200'}`}>
-      <div className="relative aspect-video"><PromptPreviewAsset media={media} thumbnail className="h-full w-full"/><button type="button" onClick={() => void remove(index)} disabled={isUploading} aria-label={`Remove ${media.fileName}`} className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-paper-50/95 text-paper-700 shadow-sm hover:text-red-600 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5"/></button>{media.isPrimary && <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded bg-indigo-600 px-1.5 py-1 text-[9px] text-white"><Star className="h-3 w-3 fill-current"/>Primary</span>}</div>
-      <p className="truncate px-2 pt-2 text-[10px] text-paper-600" title={media.fileName}>{media.fileName}</p>
-      <div className="flex items-center justify-between gap-1 px-2 pb-2 pt-1"><Button type="button" variant="ghost" size="sm" disabled={isUploading || index === 0} onClick={() => void updateOrder(index, -1)} aria-label="Move preview earlier" className="h-7 px-2"><ArrowUp className="h-3.5 w-3.5"/></Button><Button type="button" variant="ghost" size="sm" disabled={isUploading || index === previews.length - 1} onClick={() => void updateOrder(index, 1)} aria-label="Move preview later" className="h-7 px-2"><ArrowDown className="h-3.5 w-3.5"/></Button>{!media.isPrimary && <Button type="button" variant="ghost" size="sm" disabled={isUploading} onClick={() => void updateOrder(index, -index)} className="h-7 gap-1 px-2 text-[9px]"><Check className="h-3 w-3"/>Make primary</Button>}</div>
+      <div className="relative aspect-video"><PromptPreviewAsset media={media} thumbnail className="h-full w-full"/><button type="button" onClick={() => void remove(index)} disabled={isUploading || disabled} aria-label={`Remove ${media.fileName}`} className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-red-200 bg-white text-red-600 shadow-sm transition hover:bg-red-50 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5"/></button>{media.isPrimary && <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded bg-indigo-600 px-1.5 py-1 text-xs text-white"><Star className="h-3 w-3 fill-current"/>Primary</span>}</div>
+      <p className="truncate px-2 pt-2 text-xs text-paper-600" title={media.fileName}>{media.fileName}</p>
+      <div className="flex flex-wrap items-center gap-1 px-2 pb-2 pt-1"><Button type="button" variant="ghost" size="sm" disabled={isUploading || disabled || index === 0} onClick={() => void updateOrder(index, -1)} aria-label="Move preview earlier" className="h-8 w-8 shrink-0 p-0"><ArrowUp className="h-3.5 w-3.5"/></Button><Button type="button" variant="ghost" size="sm" disabled={isUploading || disabled || index === previews.length - 1} onClick={() => void updateOrder(index, 1)} aria-label="Move preview later" className="h-8 w-8 shrink-0 p-0"><ArrowDown className="h-3.5 w-3.5"/></Button>{!media.isPrimary && <Button type="button" variant="outline" size="sm" disabled={isUploading || disabled} onClick={() => void updateOrder(index, -index)} className="h-8 min-w-[7rem] flex-1 justify-center gap-1 whitespace-nowrap border-paper-200 bg-paper-surface px-2 text-xs text-paper-700 hover:bg-indigo-50 hover:text-indigo-700"><Check className="h-3.5 w-3.5 shrink-0"/>Make primary</Button>}</div>
     </div>)}</div>}
     {previews.length < MAX_VISUAL_PREVIEWS && <div onDragEnter={(event) => { event.preventDefault(); setIsDragging(true); }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget as Node)) setIsDragging(false); }} onDrop={dropFiles} className={`rounded-md border border-dashed px-4 py-6 text-center transition ${isDragging ? 'border-indigo-400 bg-indigo-50' : 'border-paper-300 bg-paper-surface'}`}>
-      <ImagePlus className="mx-auto h-5 w-5 text-indigo-600"/><p className="mt-2 text-xs text-paper-700">Drop images or videos here</p><p className="mt-1 text-[10px] text-paper-400">JPG, PNG, WebP, MP4, WebM · Up to 20 MB each · {previews.length}/{MAX_VISUAL_PREVIEWS}</p>
-      <Button type="button" variant="outline" size="sm" disabled={isUploading} onClick={() => inputRef.current?.click()} className="mt-3"><Upload className="mr-1.5 h-3.5 w-3.5"/>Browse files</Button>
+      <ImagePlus className="mx-auto h-5 w-5 text-indigo-600"/><p className="mt-2 text-xs text-paper-700">Drop images or videos here</p><p className="mt-1 text-xs text-paper-500">JPG, PNG, WebP, MP4, WebM · Up to 20 MB each · {previews.length}/{MAX_VISUAL_PREVIEWS}</p>
+      <Button type="button" variant="outline" size="sm" disabled={isUploading || disabled} onClick={() => inputRef.current?.click()} className="mt-3"><Upload className="mr-1.5 h-3.5 w-3.5"/>Browse files</Button>
     </div>}
-    {isUploading && <div aria-live="polite" className="space-y-1.5"><div className="h-1.5 overflow-hidden rounded-full bg-paper-200"><div className="h-full bg-indigo-600 transition-all" style={{ width: `${progress}%` }}/></div><p className="flex items-center gap-1.5 text-[10px] text-paper-500"><LoaderCircle className="h-3 w-3 animate-spin"/>Uploading {activeFile} · {progress}%</p></div>}
+    {isUploading && <div aria-live="polite" className="space-y-1.5"><div className="h-1.5 overflow-hidden rounded-full bg-paper-200"><div className="h-full bg-indigo-600 transition-all" style={{ width: `${progress}%` }}/></div><p className="flex items-center gap-1.5 text-xs text-paper-500"><LoaderCircle className="h-3 w-3 animate-spin"/>Uploading {activeFile} · {progress}%</p></div>}
   </section>;
 }

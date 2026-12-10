@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/contexts/AuthContext';
@@ -7,12 +7,14 @@ import toast from 'react-hot-toast';
 
 export function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { signInWithGoogle, signInWithX } = useAuth();
+  const returnTo = (location.state as { from?: string } | null)?.from || '/';
 
   const handleGoogleSignIn = async () => {
     try {
       await signInWithGoogle();
-      navigate('/');
+      navigate(returnTo, { replace: true });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not sign in with Google.');
     }
@@ -21,7 +23,7 @@ export function Login() {
   const handleXSignIn = async () => {
     try {
       await signInWithX();
-      navigate('/');
+      navigate(returnTo, { replace: true });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not sign in with X.');
     }

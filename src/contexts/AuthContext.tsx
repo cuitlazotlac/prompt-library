@@ -151,12 +151,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
-      // Keep local development usable when Firebase keys or authorized domains
-      // have not been configured yet. Production deployments still use Google.
-      if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
-        useLocalUser();
-        return;
-      }
+      // When Firebase is configured, a simulated local user has no Firebase ID
+      // token and cannot create prompts or upload previews. Surface auth errors
+      // so local testing uses a real Firebase session.
       throw new Error("Failed to sign in with Google. Please try again.");
     }
   };

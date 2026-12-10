@@ -30,7 +30,10 @@ export interface PublicAuthorProfile {
 export interface PromptVisualPreview {
   id: string;
   promptId: string;
+  storageProvider?: 'firebase' | 'supabase';
+  storageBucket?: string;
   storagePath: string;
+  thumbnailStorageBucket?: string;
   thumbnailStoragePath?: string;
   mediaType: 'image' | 'video';
   fileName: string;

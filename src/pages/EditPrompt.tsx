@@ -33,6 +33,8 @@ import { ThemeTagsField } from '@/components/ThemeTagsField';
 import { VisualPreviewUpload } from '@/components/VisualPreviewUpload';
 import { PromptVisualPreview } from '@/types';
 import { deletePromptPreviewFiles } from '@/lib/visualPreviews';
+import { preparePreviewVisibilityChange } from '@/lib/visualPreviews';
+import { AnonymousPostingHint } from '@/components/AnonymousPostingHint';
 
 export function EditPrompt() {
   const { id } = useParams();
@@ -42,16 +44,16 @@ export function EditPrompt() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
-  const [category, setCategory] = useState("");
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [theme, setTheme] = useState("");
   const [projectId, setProjectId] = useState("");
   const [isPublic, setIsPublic] = useState(true);
-  const [newTag, setNewTag] = useState("");
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [images, setImages] = useState<{ url: string; name: string }[]>([]);
   const [visualPreviews, setVisualPreviews] = useState<PromptVisualPreview[]>([]);
+  const [isPreviewUploading, setIsPreviewUploading] = useState(false);
+  const [isVisibilityUpdating, setIsVisibilityUpdating] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(false);
 
   const queryOptions: UseQueryOptions<Prompt, Error> = {
@@ -103,7 +105,6 @@ export function EditPrompt() {
       setTitle(prompt.title);
       setDescription(prompt.description);
       setContent(prompt.content);
-      setCategory(prompt.category);
       setSelectedModels(prompt.modelType || []);
       setTags(Array.isArray(prompt.tags) ? prompt.tags : []);
       setTheme(prompt.theme || prompt.category || "");
@@ -115,23 +116,13 @@ export function EditPrompt() {
     }
   }, [prompt, user, navigate, id]);
 
-  const handleAddTag = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && newTag.trim()) {
-      e.preventDefault();
-      if (!tags.includes(newTag.trim())) {
-        setTags([...tags, newTag.trim()]);
-      }
-      setNewTag("");
-    }
-  };
-
-  const handleRemoveTag = (tagToRemove: string) => {
-    setTags(tags.filter((tag) => tag !== tagToRemove));
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !id || !prompt) return;
+    if (!theme) {
+      toast.error("Choose a category before saving your prompt.");
+      return;
+    }
 
     // Check permissions before submitting
     if (prompt.authorId !== user.uid && user.role !== 'admin') {
@@ -145,7 +136,7 @@ export function EditPrompt() {
         title,
         description,
         content,
-        category,
+        category: theme,
         modelType: selectedModels,
         tags,
         theme,
@@ -166,6 +157,43 @@ export function EditPrompt() {
     } catch (error) {
       console.error("Error updating prompt:", error);
       toast.error("Failed to update prompt");
+    }
+  };
+
+  const handleVisibilityChange = async (nextIsPublic: boolean) => {
+    if (nextIsPublic === isPublic || isVisibilityUpdating || isPreviewUploading) return;
+    if (!visualPreviews.length) {
+      setIsPublic(nextIsPublic);
+      if (!nextIsPublic) setIsAnonymous(false);
+      return;
+    }
+    if (!prompt || !user || !db) return;
+    setIsVisibilityUpdating(true);
+    try {
+      const migration = await preparePreviewVisibilityChange(visualPreviews, user.uid, nextIsPublic);
+      try {
+        await updateDoc(doc(db, "prompts", prompt.id), { visualPreviews: migration.previews, isPublic: nextIsPublic, updatedAt: new Date() });
+      } catch (error) {
+        await migration.rollbackNew().catch(() => undefined);
+        throw error;
+      }
+      try {
+        await migration.cleanupOld();
+      } catch (error) {
+        await updateDoc(doc(db, "prompts", prompt.id), { visualPreviews, isPublic, updatedAt: new Date() }).catch(() => undefined);
+        await migration.rollbackNew().catch(() => undefined);
+        throw error;
+      }
+      setVisualPreviews(migration.previews);
+      setIsPublic(nextIsPublic);
+      if (!nextIsPublic) setIsAnonymous(false);
+      queryClient.invalidateQueries({ queryKey: ["prompt", id] });
+      queryClient.invalidateQueries({ queryKey: ["prompts"] });
+    } catch (error) {
+      console.error("Could not update preview visibility:", error);
+      toast.error(error instanceof Error ? error.message : "Could not change prompt visibility.");
+    } finally {
+      setIsVisibilityUpdating(false);
     }
   };
 
@@ -212,13 +240,13 @@ export function EditPrompt() {
   const canEdit = user && (prompt.authorId === user.uid || user.role === 'admin');
 
   return (
-    <div className="container py-8 max-w-2xl">
+    <div className="container mx-auto max-w-3xl px-5 py-9 font-brand">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold">Edit Prompt</h1>
-        <p className="text-muted-foreground">Update your AI prompt</p>
+        <h1 className="font-display text-4xl leading-tight text-paper-900">Edit Prompt</h1>
+        <p className="mt-2 font-brand text-sm text-paper-500">Update your AI prompt</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-6 font-brand">
         <div className="space-y-2">
           <Label htmlFor="title">Title</Label>
           <Input
@@ -246,14 +274,16 @@ export function EditPrompt() {
             value={content}
             onChange={(e) => setContent(e.target.value)}
             required
-            className="min-h-[200px]"
+            className="min-h-[200px] font-mono"
           />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-        <ThemeTagsField theme={theme} tags={tags} onThemeChange={(value) => { setTheme(value); setCategory(value); }} onTagsChange={setTags} />
-        <div className="space-y-2"><Label htmlFor="project">Project</Label><select id="project" value={projectId} onChange={(event) => setProjectId(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="">Uncategorized</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div>
-        <div className="space-y-2"><Label htmlFor="visibility">Visibility</Label><select id="visibility" value={isPublic ? "public" : "private"} onChange={(event) => setIsPublic(event.target.value === "public")} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="private">Private — only you</option><option value="public">Public — share with Community</option></select></div>
+        <ThemeTagsField theme={theme} tags={tags} onThemeChange={setTheme} onTagsChange={setTags} />
+        <div className="space-y-2"><Label htmlFor="project" className="font-brand text-paper-800">Project <span className="font-normal text-paper-400">(Optional)</span></Label><Select value={projectId || "__none"} onValueChange={(value) => setProjectId(value === "__none" ? "" : value)}><SelectTrigger id="project" className="border-paper-200 bg-paper-surface font-brand text-paper-800 focus:ring-indigo-500"><SelectValue placeholder="Choose a project" /></SelectTrigger><SelectContent className="max-h-80 border-paper-200 bg-paper-surface font-brand text-paper-800 shadow-lg"><SelectItem value="__none" className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">Uncategorized</SelectItem>{projects.map((project) => <SelectItem key={project.id} value={project.id} className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">{project.name}</SelectItem>)}</SelectContent></Select></div>
+        <div className="space-y-2"><div className="flex items-baseline justify-between"><Label htmlFor="visibility" className="font-brand text-paper-800">Visibility</Label><span className="text-xs text-paper-400">(Required)</span></div><Select value={isPublic ? "public" : "private"} onValueChange={(value) => void handleVisibilityChange(value === "public")} required disabled={isPreviewUploading || isVisibilityUpdating}><SelectTrigger id="visibility" aria-label="Visibility (required)" className="border-paper-200 bg-paper-surface font-brand text-paper-800 focus:ring-indigo-500 disabled:opacity-60"><SelectValue /></SelectTrigger><SelectContent className="border-paper-200 bg-paper-surface font-brand text-paper-800 shadow-lg"><SelectItem value="public" className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">Public: Shared with the community</SelectItem><SelectItem value="private" className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">Private: Visible only to you</SelectItem></SelectContent></Select>{isVisibilityUpdating && <p className="text-xs text-paper-500">Updating preview access…</p>}</div>
+
+        {isPublic && <div className="flex items-center gap-2 font-brand"><input type="checkbox" id="anonymous" checked={isAnonymous} onChange={(event) => setIsAnonymous(event.target.checked)} className="h-4 w-4 rounded border-paper-300 accent-indigo-600"/><Label htmlFor="anonymous" className="font-brand text-paper-700">Post anonymously</Label><AnonymousPostingHint /></div>}
 
           <div className="space-y-2">
             <Label htmlFor="modelTypes">Preferred AI Models</Label>
@@ -261,12 +291,12 @@ export function EditPrompt() {
               value={selectedModels.join(',')}
               onValueChange={(value: string) => setSelectedModels(value.split(','))}
             >
-              <SelectTrigger>
+              <SelectTrigger className="border-paper-200 bg-paper-surface font-brand text-paper-800 focus:ring-indigo-500">
                 <SelectValue placeholder="Select AI models" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-h-80 border-paper-200 bg-paper-surface font-brand text-paper-800 shadow-lg">
                 {AI_MODELS.map((model) => (
-                  <SelectItem key={model} value={model}>
+                  <SelectItem key={model} value={model} className="rounded-sm font-brand focus:bg-indigo-100 focus:text-indigo-900">
                     <div className="flex gap-2 items-center">
                       <ModelIcon model={model} className="w-4 h-4" />
                       {model}
@@ -276,33 +306,6 @@ export function EditPrompt() {
               </SelectContent>
             </Select>
           </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Tags</Label>
-          <div className="flex flex-wrap gap-2 mb-2">
-            {tags.map((tag) => (
-              <span
-                key={tag}
-                className="inline-flex gap-1 items-center px-2 py-1 text-sm rounded-md bg-secondary text-secondary-foreground"
-              >
-                {tag}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveTag(tag)}
-                  className="text-secondary-foreground/50 hover:text-secondary-foreground"
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-          <Input
-            value={newTag}
-            onChange={(e) => setNewTag(e.target.value)}
-            onKeyDown={handleAddTag}
-            placeholder="Add a tag and press Enter"
-          />
         </div>
 
         {isFeatureEnabled('enable-image-upload') && (
@@ -315,18 +318,7 @@ export function EditPrompt() {
           </div>
         )}
 
-        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={prompt.id} />
-
-        <div className="flex items-center space-x-2">
-          <input
-            type="checkbox"
-            id="anonymous"
-            checked={isAnonymous}
-            onChange={(e) => setIsAnonymous(e.target.checked)}
-            className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-          />
-          <Label htmlFor="anonymous">Post anonymously</Label>
-        </div>
+        <VisualPreviewUpload previews={visualPreviews} onChange={setVisualPreviews} promptId={prompt.id} isPublic={isPublic} onBusyChange={setIsPreviewUploading} disabled={isVisibilityUpdating} />
 
         <div className="flex justify-between items-center">
           <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>

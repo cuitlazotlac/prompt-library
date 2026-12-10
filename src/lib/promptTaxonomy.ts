@@ -13,6 +13,16 @@ export const promptThemes = [
   { name: "Law & Cybersecurity", icon: "⌑", tags: ["legal", "cybersecurity", "privacy", "compliance", "risk"] },
   { name: "Climate & Environment", icon: "♧", tags: ["climate", "sustainability", "environment", "energy"] },
   { name: "Arts & Entertainment", icon: "♫", tags: ["arts", "media", "entertainment", "music", "image generation", "video"] },
+  { name: "Data & Analytics", icon: "▤", tags: ["data analysis", "analytics", "dashboards", "SQL", "statistics", "visualization"] },
+  { name: "Customer Experience", icon: "◎", tags: ["customer experience", "customer feedback", "service design", "retention", "satisfaction"] },
+  { name: "Sales & Partnerships", icon: "↗", tags: ["sales", "prospecting", "partnerships", "negotiation", "customer success"] },
+  { name: "People & Recruiting", icon: "♙", tags: ["recruiting", "human resources", "interviews", "onboarding", "people operations"] },
+  { name: "Personal Development", icon: "✧", tags: ["personal development", "habits", "goal setting", "learning", "self reflection"] },
+  { name: "Finance & Accounting", icon: "＄", tags: ["accounting", "budgeting", "financial analysis", "bookkeeping", "taxes"] },
+  { name: "E-commerce & Retail", icon: "▣", tags: ["e-commerce", "retail", "merchandising", "product listings", "shopping"] },
+  { name: "Travel & Hospitality", icon: "⌖", tags: ["travel", "hospitality", "itineraries", "tourism", "guest experience"] },
+  { name: "Food & Agriculture", icon: "♨", tags: ["food", "cooking", "agriculture", "recipes", "food science"] },
+  { name: "Science & Engineering", icon: "⚙", tags: ["engineering", "scientific research", "experiments", "technical writing", "prototyping"] },
 ] as const;
 
 export const allPromptTags = [...new Set(promptThemes.flatMap((theme) => theme.tags))];
